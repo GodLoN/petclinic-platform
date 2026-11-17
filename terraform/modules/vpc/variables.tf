@@ -14,6 +14,36 @@ variable "environment" {
   }
 }
 
+variable "vpc_cidr" {
+  description = "VPC CIDR block (dev: 10.0.0.0/16, prod: 10.1.0.0/16)"
+  type        = string
+
+  validation {
+    condition     = can(cidrhost(var.vpc_cidr, 0))
+    error_message = "vpc_cidr must be a valid IPv4 CIDR block."
+  }
+}
+
+variable "public_subnet_cidrs" {
+  description = "CIDR blocks for the public subnets, one per availability zone (must be exactly 2)"
+  type        = list(string)
+
+  validation {
+    condition     = length(var.public_subnet_cidrs) == 2
+    error_message = "public_subnet_cidrs must contain exactly 2 CIDR blocks."
+  }
+}
+
+variable "availability_zones" {
+  description = "Availability zones for the public subnets, matching public_subnet_cidrs by index (must be exactly 2)"
+  type        = list(string)
+
+  validation {
+    condition     = length(var.availability_zones) == 2
+    error_message = "availability_zones must contain exactly 2 zones."
+  }
+}
+
 variable "tags" {
   description = "Additional tags merged into resource tags"
   type        = map(string)
