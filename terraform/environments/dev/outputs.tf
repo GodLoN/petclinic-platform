@@ -77,3 +77,13 @@ output "eks_kubeconfig_command" {
   description = "Run this to configure kubectl for the dev cluster"
   value       = module.eks.kubeconfig_command
 }
+
+output "ecr_repository_urls" {
+  description = "Map of service name to ECR repository URL for this environment"
+  value       = module.ecr.repository_urls
+}
+
+output "ecr_repository_arns" {
+  description = "Map of service name to ECR repository ARN for this environment"
+  value       = module.ecr.repository_arns
+}

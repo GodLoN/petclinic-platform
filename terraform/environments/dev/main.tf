@@ -1,4 +1,4 @@
-# Dev root module. Resources are added by later tickets (ECR, RDS, ...).
+# Dev root module. Resources are added by later tickets (RDS, ...).
 
 locals {
   common_tags = {
@@ -52,4 +52,24 @@ module "eks" {
     vpc-cni            = "v1.23.3-eksbuild.1"
     aws-ebs-csi-driver = "v1.68.0-eksbuild.1"
   }
+}
+
+# ECR repositories, one per service (petclinic-dev/{service}). Tag mutability differs by environment.
+module "ecr" {
+  source = "../../modules/ecr"
+
+  project              = var.project
+  environment          = var.environment
+  image_tag_mutability = "MUTABLE"
+
+  service_names = [
+    "config-server",
+    "discovery-server",
+    "api-gateway",
+    "customers-service",
+    "visits-service",
+    "vets-service",
+    "genai-service",
+    "admin-server",
+  ]
 }
