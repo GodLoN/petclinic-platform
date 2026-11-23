@@ -2,3 +2,6 @@
 aws_region  = "eu-central-1"
 environment = "prod"
 project     = "petclinic"
+
+# Replace with your workstation public IP as a /32 (e.g. curl -s https://checkip.amazonaws.com)
+eks_public_access_cidrs = ["203.0.113.10/32"]

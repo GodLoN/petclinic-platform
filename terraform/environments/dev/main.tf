@@ -1,4 +1,4 @@
-# Dev root module. Resources are added by later tickets (EKS, ECR, RDS, ...).
+# Dev root module. Resources are added by later tickets (ECR, RDS, ...).
 
 locals {
   common_tags = {
@@ -16,4 +16,40 @@ module "vpc" {
   vpc_cidr            = "10.0.0.0/16"
   public_subnet_cidrs = ["10.0.1.0/24", "10.0.2.0/24"]
   availability_zones  = ["eu-central-1a", "eu-central-1b"]
+}
+
+# Identity running Terraform. Gets cluster-admin through an EKS access entry.
+data "aws_caller_identity" "deployer" {}
+
+data "aws_iam_session_context" "deployer" {
+  arn = data.aws_caller_identity.deployer.arn
+}
+
+module "eks" {
+  source = "../../modules/eks"
+
+  project     = var.project
+  environment = var.environment
+
+  cluster_version = "1.37"
+  subnet_ids      = module.vpc.public_subnet_ids
+  cluster_sg_id   = module.vpc.eks_cluster_sg_id
+  node_sg_id      = module.vpc.eks_node_sg_id
+
+  public_access_cidrs    = var.eks_public_access_cidrs
+  deployer_principal_arn = data.aws_iam_session_context.deployer.issuer_arn
+
+  node_ami_type       = "AL2023_ARM_64_STANDARD"
+  node_instance_types = ["t4g.small"]
+  node_min_size       = 2
+  node_max_size       = 4
+  node_desired_size   = 2
+  node_disk_size      = 20
+
+  addon_versions = {
+    coredns            = "v1.14.7-eksbuild.35"
+    kube-proxy         = "v1.37.0-eksbuild.39"
+    vpc-cni            = "v1.23.3-eksbuild.1"
+    aws-ebs-csi-driver = "v1.68.0-eksbuild.1"
+  }
 }

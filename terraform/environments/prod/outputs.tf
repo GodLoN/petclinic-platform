@@ -27,3 +27,48 @@ output "alb_sg_id" {
   description = "Prod ALB security group ID"
   value       = module.vpc.alb_sg_id
 }
+
+output "eks_cluster_name" {
+  description = "Prod EKS cluster name"
+  value       = module.eks.cluster_name
+}
+
+output "eks_cluster_endpoint" {
+  description = "Prod EKS API endpoint"
+  value       = module.eks.cluster_endpoint
+}
+
+output "eks_cluster_ca_certificate" {
+  description = "Prod EKS cluster CA certificate (base64)"
+  value       = module.eks.cluster_ca_certificate
+}
+
+output "eks_oidc_provider_arn" {
+  description = "Prod EKS OIDC provider ARN (IRSA)"
+  value       = module.eks.oidc_provider_arn
+}
+
+output "eks_oidc_provider_url" {
+  description = "Prod EKS OIDC issuer URL (IRSA)"
+  value       = module.eks.oidc_provider_url
+}
+
+output "eks_node_group_name" {
+  description = "Prod EKS managed node group name"
+  value       = module.eks.node_group_name
+}
+
+output "eks_node_role_arn" {
+  description = "Prod EKS worker node IAM role ARN"
+  value       = module.eks.node_role_arn
+}
+
+output "eks_ebs_csi_role_arn" {
+  description = "Prod EBS CSI controller IRSA role ARN"
+  value       = module.eks.ebs_csi_role_arn
+}
+
+output "eks_kubeconfig_command" {
+  description = "Run this to configure kubectl for the prod cluster"
+  value       = module.eks.kubeconfig_command
+}

@@ -20,3 +20,8 @@ variable "project" {
   type        = string
   default     = "petclinic"
 }
+
+variable "eks_public_access_cidrs" {
+  description = "CIDR blocks allowed to reach the public EKS API endpoint (set your workstation /32 in terraform.tfvars; 0.0.0.0/0 is rejected)"
+  type        = list(string)
+}
