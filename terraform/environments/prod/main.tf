@@ -73,3 +73,25 @@ module "ecr" {
     "admin-server",
   ]
 }
+
+# RDS MySQL 8.4.11 for the shared petclinic database. Single-AZ, private, existing RDS SG. Departs from the course MySQL 8.0 spec; see modules/rds/README.md.
+# Credentials are stored at petclinic/prod/rds-credentials. The password is never output.
+module "rds" {
+  source = "../../modules/rds"
+
+  project           = var.project
+  environment       = var.environment
+  subnet_ids        = module.vpc.public_subnet_ids
+  security_group_id = module.vpc.rds_sg_id
+
+  engine_version           = "8.4.11"
+  parameter_group_family   = "mysql8.4"
+  engine_lifecycle_support = "open-source-rds-extended-support-disabled"
+
+  instance_class          = "db.t4g.micro"
+  allocated_storage       = 20
+  max_allocated_storage   = 30
+  backup_retention_period = 30
+  skip_final_snapshot     = false
+  deletion_protection     = true
+}

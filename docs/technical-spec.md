@@ -315,7 +315,7 @@ ECR Private: 500 MB free tier, then $0.10/GB/month. With 8 services at ~200 MB e
 
 | Parameter | Dev | Prod |
 |-----------|-----|------|
-| Engine | MySQL 8.0 | MySQL 8.0 |
+| Engine | MySQL 8.4.11 (parameter family `mysql8.4`) | MySQL 8.4.11 (parameter family `mysql8.4`) |
 | Instance Class | `db.t4g.micro` | `db.t4g.micro` |
 | Multi-AZ | `false` | `false` (single-AZ, cost optimization for learning) |
 | Allocated Storage | 20 GB | 20 GB |
@@ -330,6 +330,8 @@ ECR Private: 500 MB free tier, then $0.10/GB/month. With 8 services at ~200 MB e
 | DB Identifier | `petclinic-dev-mysql` | `petclinic-prod-mysql` |
 | Master Username | `petclinic` | `petclinic` |
 | Master Password | Generated via `random_password` | Generated via `random_password` |
+
+> **Engine decision (supersedes MySQL 8.0):** MySQL 8.0 is past RDS standard support and would be billed for Extended Support from creation. Both environments use `engine_version = "8.4.11"`, `parameter_group_family = "mysql8.4"` and `engine_lifecycle_support = "open-source-rds-extended-support-disabled"`. The service jars bundle Connector/J 9.5.0 (Spring Boot 4.0.1 BOM). Runtime compatibility of the petclinic schema/driver with 8.4 is **untested**. See `terraform/modules/rds/README.md`.
 
 ### Parameter Group
 
