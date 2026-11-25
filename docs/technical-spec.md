@@ -399,7 +399,7 @@ AWS Secrets Manager is purpose-built for storing secrets (database credentials, 
 | Secret Name | Type | Content | Created By |
 |-------------|------|---------|------------|
 | `petclinic/{env}/rds-credentials` | JSON (`{"username":"...","password":"..."}`) | RDS master credentials | RDS module (PETPLAT-23) |
-| `petclinic/{env}/openai-api-key` | Plaintext | OpenAI API key value | Secrets module (PETPLAT-33) |
+| `petclinic/{env}/openai-api-key` | Plaintext | OpenAI API key value, entered manually | Secrets module creates the empty container only (PETPLAT-33). No value in Terraform, see `terraform/modules/secrets/README.md` |
 
 > **Note:** Secret names use forward-slash convention (`petclinic/{env}/...`). All secrets are encrypted with the default AWS KMS key (`aws/secretsmanager`).
 
@@ -409,7 +409,7 @@ RDS credentials are created by the RDS module with `random_password` (16+ chars,
 
 | Parameter | Value |
 |-----------|-------|
-| Installation | kubectl apply (CRDs + controller) |
+| Installation | Helm chart `external-secrets` 2.15.0 (ESO v2.15.0), `scripts/install-eso.sh`. Departs from the original kubectl apply |
 | Namespace | `external-secrets` |
 | Store Type | `ClusterSecretStore` |
 | Provider | AWS Secrets Manager |
@@ -418,11 +418,13 @@ RDS credentials are created by the RDS module with `random_password` (16+ chars,
 ### ClusterSecretStore Configuration
 
 ```yaml
-apiVersion: external-secrets.io/v1beta1
+apiVersion: external-secrets.io/v1
 kind: ClusterSecretStore
 metadata:
   name: aws-secrets-manager
 spec:
+  conditions:
+    - namespaces: [petclinic-dev]   # only this namespace may use the store (petclinic-prod in prod)
   provider:
     aws:
       service: SecretsManager
@@ -434,6 +436,10 @@ spec:
             namespace: external-secrets
 ```
 
+Do not set `serviceAccountRef.audiences`. ESO v2.15.0 appends it to its default `sts.amazonaws.com`, and STS rejects the two-audience token (`InvalidIdentityToken`).
+
+`external-secrets.io/v1beta1` is not served by the pinned ESO release. Use `v1`.
+
 ### ExternalSecret Manifests
 
 **RDS Credentials** (`k8s/base/external-secrets/rds-credentials.yaml`):
@@ -443,7 +449,7 @@ spec:
 | `secretStoreRef.name` | `aws-secrets-manager` |
 | `secretStoreRef.kind` | `ClusterSecretStore` |
 | `refreshInterval` | `1h` |
-| `target.name` | `rds-credentials` |
+| `target.name` | `petclinic-db-credentials` (assignment name. The original spec used `rds-credentials`) |
 | `data[0].secretKey` | `username` |
 | `data[0].remoteRef.key` | `petclinic/{env}/rds-credentials` |
 | `data[0].remoteRef.property` | `username` |
@@ -459,6 +465,7 @@ spec:
 | `target.name` | `openai-api-key` |
 | `data[0].secretKey` | `OPENAI_API_KEY` |
 | `data[0].remoteRef.key` | `petclinic/{env}/openai-api-key` |
+| Applied | Optional. Only after the secret has a value. Verification pending |
 
 ---
 
@@ -941,7 +948,7 @@ Five IAM Roles for Service Accounts, each with OIDC trust policy scoped to a spe
 
 | Role Name Pattern | K8s ServiceAccount | Namespace | IAM Policy | Used By |
 |-------------------|--------------------|-----------|------------|---------|
-| `petclinic-{env}-eso-role` | `external-secrets-sa` | `external-secrets` | `secretsmanager:GetSecretValue`, `secretsmanager:DescribeSecret` on `arn:aws:secretsmanager:eu-central-1:{account}:secret:petclinic/*` | ESO |
+| `petclinic-{env}-eso-role` | `external-secrets-sa` | `external-secrets` | `secretsmanager:GetSecretValue`, `secretsmanager:DescribeSecret` on the **exact** ARNs of this environment's `rds-credentials` and `openai-api-key` secrets (no `petclinic/*` wildcard) | ESO |
 | `petclinic-{env}-lb-controller-role` | `aws-load-balancer-controller` | `kube-system` | AWS Load Balancer Controller IAM policy (managed) | ALB Controller |
 | `petclinic-{env}-ebs-csi-role` | `ebs-csi-controller-sa` | `kube-system` | `AmazonEBSCSIDriverPolicy` (AWS managed) | EBS CSI Driver |
 | `petclinic-{env}-argocd-role` | `argocd-server` | `argocd` | Minimal: only needed if ArgoCD accesses AWS resources directly (optional) | ArgoCD |
@@ -1217,18 +1224,19 @@ Uses `aws_ecr_repository` with lifecycle policies, scan-on-push, and configurabl
 
 **Path:** `terraform/modules/secrets/`
 
-Uses `aws_secretsmanager_secret` and `aws_secretsmanager_secret_version` resources.
+Uses `aws_secretsmanager_secret` only. It creates the OpenAI secret container with no `aws_secretsmanager_secret_version`; the value is entered manually (`docs/secret-rotation.md`).
 
 | Input Variable | Type | Description | Default |
 |---------------|------|-------------|---------|
 | `project` | string | Project name | `"petclinic"` |
 | `environment` | string | Environment | — |
-| `openai_api_key` | string | OpenAI API key value | — (sensitive) |
+| `secret_recovery_window_days` | number | Recovery window for deleted secrets | `7` |
 | `tags` | map(string) | Additional tags | `{}` |
 
 | Output | Type | Description |
 |--------|------|-------------|
-| `openai_secret_arn` | string | Secrets Manager ARN for OpenAI API key |
+| `openai_secret_arn` | string | Secrets Manager ARN of the OpenAI API key secret container (no value) |
+| `openai_secret_name` | string | Name of that secret |
 
 Note: RDS credentials are NOT managed by this module — they are in the `rds` module (PETPLAT-23).
 

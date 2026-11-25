@@ -1,0 +1,7 @@
+# Required resources only. openai-api-key.yaml is deliberately excluded (optional until a value exists).
+# The namespace is created separately from k8s/base/namespaces/petclinic-{env}.yaml (selected env only).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - cluster-secret-store.yaml
+  - rds-credentials.yaml

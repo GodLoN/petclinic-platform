@@ -152,3 +152,13 @@ output "lb_controller_role_arn" {
   description = "IRSA role ARN for the AWS Load Balancer Controller service account"
   value       = module.lb_controller.role_arn
 }
+
+output "openai_secret_arn" {
+  description = "ARN of the OpenAI API key secret container (no value until entered manually)"
+  value       = module.secrets.openai_secret_arn
+}
+
+output "eso_role_arn" {
+  description = "IRSA role ARN for the External Secrets Operator service account"
+  value       = module.eso.role_arn
+}

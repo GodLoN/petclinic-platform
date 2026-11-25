@@ -1,0 +1,34 @@
+# OPTIONAL (PETPLAT-36). Not part of kustomization.yaml, so `kubectl apply -k` does not apply it.
+#
+# Apply it only after the secret petclinic/dev/openai-api-key has a value. Terraform creates the
+# empty container; the value is entered manually (docs/secret-rotation.md). With no value the
+# ExternalSecret cannot sync and reports an error. scripts/apply-secrets-config.sh --with-openai
+# checks that a current version exists (metadata only, never the value) before applying this file.
+#
+# Verification of this ExternalSecret is PENDING until a value exists.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: openai-api-key
+  namespace: petclinic-dev
+  labels:
+    app.kubernetes.io/name: openai-api-key
+    app.kubernetes.io/part-of: petclinic
+    app.kubernetes.io/managed-by: kubectl
+    app.kubernetes.io/component: infrastructure
+spec:
+  # Periodic is the default policy, set explicitly: create the Secret if missing and re-read
+  # Secrets Manager every refreshInterval.
+  refreshPolicy: Periodic
+  refreshInterval: 1h
+  secretStoreRef:
+    name: aws-secrets-manager
+    kind: ClusterSecretStore
+  target:
+    name: openai-api-key
+    creationPolicy: Owner
+    deletionPolicy: Retain
+  data:
+    - secretKey: OPENAI_API_KEY
+      remoteRef:
+        key: petclinic/dev/openai-api-key

@@ -125,3 +125,28 @@ module "lb_controller" {
   oidc_provider_arn = module.eks.oidc_provider_arn
   oidc_provider_url = module.eks.oidc_provider_url
 }
+
+# Non-RDS secrets: the OpenAI API key secret container only (PETPLAT-33). The value is entered manually.
+module "secrets" {
+  source = "../../modules/secrets"
+
+  project     = var.project
+  environment = var.environment
+}
+
+# IRSA role for External Secrets Operator, limited to this environment's exact secret ARNs (PETPLAT-37).
+# ESO itself is installed with scripts/install-eso.sh.
+module "eso" {
+  source = "../../modules/eso"
+
+  project     = var.project
+  environment = var.environment
+
+  oidc_provider_arn = module.eks.oidc_provider_arn
+  oidc_provider_url = module.eks.oidc_provider_url
+
+  secret_arns = [
+    module.rds.secret_arn,
+    module.secrets.openai_secret_arn,
+  ]
+}

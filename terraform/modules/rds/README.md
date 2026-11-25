@@ -1,8 +1,8 @@
 # RDS module
 
-**Last Updated:** 2026-11-24
+**Last Updated:** 2026-11-25
 
-**Purpose:** Provision the MySQL 8.4 instance that hosts the shared `petclinic` database for the customers, vets and visits services, plus the Secrets Manager secret that holds its master credentials. Tickets: PETPLAT-22, 23, 24, 25, 27. PETPLAT-26 (deploy and verify) is partly complete: manual dev verification passed (see [Verification](#verification-dev-manual-petplat-26)). Application and Connector/J connectivity and ESO secret delivery are still pending.
+**Purpose:** Provision the MySQL 8.4 instance that hosts the shared `petclinic` database for the customers, vets and visits services, plus the Secrets Manager secret that holds its master credentials. Tickets: PETPLAT-22, 23, 24, 25, 27. PETPLAT-26 (deploy and verify) is partly complete: manual dev verification passed (see [Verification](#verification-dev-manual-petplat-26)). ESO synchronizes the credentials to a Kubernetes Secret in dev. Application and Connector/J connectivity and application-pod consumption of that Secret are still pending.
 
 ## Table of Contents
 
@@ -16,7 +16,7 @@
 8. [Schema initialization (PETPLAT-24)](#schema-initialization-petplat-24)
 9. [JDBC connection](#jdbc-connection)
 10. [Verification (dev, manual, PETPLAT-26)](#verification-dev-manual-petplat-26)
-11. [Secret delivery to pods (planned)](#secret-delivery-to-pods-planned)
+11. [Secret delivery to pods](#secret-delivery-to-pods)
 
 ## What the module creates
 
@@ -244,7 +244,7 @@ Manual verification in dev. These checks were done by hand and are recorded here
 **Still pending:**
 
 - Application and Connector/J connectivity: no service has connected to the database. Compatibility of Connector/J 9.5.0 with MySQL 8.4.11 is untested.
-- ESO secret delivery: ESO, the IRSA role and the `rds-credentials` Kubernetes Secret do not exist yet (next section).
+- Application-pod consumption of the `petclinic-db-credentials` Kubernetes Secret ([next section](#secret-delivery-to-pods)).
 - Spring SQL auto-init by the services, and the visits-after-customers ordering.
 - TLS settings in the services' JDBC URL (`useSSL=true` with the RDS CA bundle).
 - Cleanup of the `mysql-debug` pod is **not confirmed**. Check that it is gone (`kubectl get pod mysql-debug`) and delete it if not. Do not leave it running with a password in its environment or shell history.
@@ -252,15 +252,15 @@ Manual verification in dev. These checks were done by hand and are recorded here
 
 Do not treat PETPLAT-24 or PETPLAT-26 as complete until the pending items have run.
 
-## Secret delivery to pods (planned)
+## Secret delivery to pods
 
-Planned, not deployed:
+Dev status (2026-11-25): ESO is installed, the store is `Valid`, the ExternalSecret is `SecretSynced`, and `scripts/verify-db-secret.sh --env dev` reports MATCH for `username` and `password`. No application pod consumes the Secret yet. Prod is not deployed.
 
-- External Secrets Operator (ESO) with IRSA reads `petclinic/{env}/rds-credentials` and creates a Kubernetes secret `rds-credentials` in the `petclinic-{env}` namespace. Spec: `k8s/base/external-secrets/rds-credentials.yaml`.
-- Services take `SPRING_DATASOURCE_*` from that Kubernetes secret. Nothing secret goes in Helm values or ConfigMaps.
-- The IRSA role needs `secretsmanager:GetSecretValue` on this secret's ARN only (least privilege, per CLAUDE.md).
+- External Secrets Operator (ESO) with IRSA reads `petclinic/{env}/rds-credentials` and creates the Kubernetes Secret `petclinic-db-credentials` (keys `username`, `password`) in the `petclinic-{env}` namespace. The assignment name replaces the spec's `rds-credentials`. Manifest: `k8s/base/external-secrets/rds-credentials.yaml`. Design and scoping: `terraform/modules/secrets/README.md`.
+- Planned: services take `SPRING_DATASOURCE_*` from that Kubernetes secret. Nothing secret goes in Helm values or ConfigMaps.
+- The ESO IRSA role (`modules/eso`) reads only this environment's exact secret ARNs (this secret and the OpenAI container). Pods will read the Kubernetes Secret with `secretKeyRef`. Env vars refresh only on pod restart (`docs/secret-rotation.md`).
 
-Until ESO is deployed, there is no runtime delivery path. The secret exists in Secrets Manager only.
+Delivery is proven only as far as the Kubernetes Secret.
 
 ## Open concerns
 

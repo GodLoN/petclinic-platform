@@ -1056,6 +1056,10 @@ Create the secrets module in `terraform/modules/secrets/` to manage **non-RDS** 
 
 ---
 
+> **Implementation note (2026-11-25):** secret value is NOT a Terraform variable. Terraform creates the empty secret container only and the value is entered manually (`docs/secret-rotation.md`). Departs from the acceptance criterion "accept as variables". Optional git secrets are not created. Dev applied (4 added, 0 changed, 0 destroyed, together with PETPLAT-37). Prod pending.
+
+---
+
 ### PETPLAT-34: Install External Secrets Operator on EKS
 
 **Type:** Story
@@ -1077,6 +1081,10 @@ Install External Secrets Operator (ESO) on the EKS cluster. ESO will sync secret
 - [ ] SecretStore or ClusterSecretStore resource created with `provider: aws` and `service: SecretsManager`
 - [ ] Test: create a sample ExternalSecret referencing a Secrets Manager secret and verify K8s Secret is created
 - [ ] Documented: how to add new secrets
+
+---
+
+> **Implementation note (2026-11-25):** installed with Helm (chart 2.15.0) instead of kubectl apply, using API `external-secrets.io/v1`. Dev (2026-11-25): installed, three pods healthy, store `Valid`/Ready after removing the duplicate STS audience. Prod pending.
 
 ---
 
@@ -1105,6 +1113,10 @@ Create ExternalSecret resource that syncs RDS credentials from Secrets Manager i
 
 ---
 
+> **Implementation note (2026-11-25):** the target Kubernetes Secret is `petclinic-db-credentials` (keys `username`, `password`), not the spec's `rds-credentials`. The AWS secret is reused unchanged. Dev (2026-11-25): `SecretSynced`, `username` and `password` MATCH. Application-pod consumption and prod pending.
+
+---
+
 ### PETPLAT-36: Create ExternalSecret for OpenAI API key
 
 **Type:** Task
@@ -1124,6 +1136,10 @@ Create ExternalSecret for the GenAI service's OpenAI API key from Secrets Manage
 - [ ] References Secrets Manager secret: `petclinic/{env}/openai-api-key`
 - [ ] Creates K8s Secret with key: `OPENAI_API_KEY`
 - [ ] Verified: secret created in K8s
+
+---
+
+> **Implementation note (2026-11-25):** manifest written at `k8s/base/external-secrets/openai-api-key.yaml` but optional and excluded from the kustomization until a value exists. Synchronization and **verification pending.** The "Verified: secret created in K8s" criterion is not met.
 
 ---
 
@@ -1147,6 +1163,10 @@ Create an IAM role with a trust policy for the ESO service account (IRSA) with p
 - [ ] Policy: `kms:Decrypt` for encrypted secrets (if using custom KMS key)
 - [ ] Role ARN output for use in ESO ServiceAccount annotation
 - [ ] `terraform validate` passes
+
+---
+
+> **Implementation note (2026-11-25):** policy lists the exact secret ARNs for the environment instead of `petclinic/*`, and trust is limited to `external-secrets:external-secrets-sa`. Dev applied (2026-11-25) and the role is used successfully by the store. Prod pending.
 
 ---
 
