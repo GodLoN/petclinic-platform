@@ -102,3 +102,48 @@ output "rds_secret_arn" {
   description = "Secrets Manager ARN of the RDS credentials secret for this environment"
   value       = module.rds.secret_arn
 }
+
+output "dns_zone_id" {
+  description = "Route 53 hosted zone ID"
+  value       = module.dns.zone_id
+}
+
+output "dns_name_servers" {
+  description = "The four Route 53 nameservers to set at the registrar (DomainKing)"
+  value       = module.dns.name_servers
+}
+
+output "dns_certificate_arn" {
+  description = "REQUESTED ACM certificate ARN. May still be PENDING_VALIDATION. Not safe for an Ingress until dns_certificate_ready is true."
+  value       = module.dns.certificate_arn
+}
+
+output "dns_certificate_status" {
+  description = "ACM certificate status as of the last refresh"
+  value       = module.dns.certificate_status
+}
+
+output "dns_certificate_state" {
+  description = "validation_disabled, validation_pending or validated (see modules/dns)"
+  value       = module.dns.certificate_state
+}
+
+output "dns_certificate_ready" {
+  description = "true only after a successful apply with dns_wait_for_certificate_validation = true"
+  value       = module.dns.certificate_ready
+}
+
+output "dns_validated_certificate_arn" {
+  description = "Validated certificate ARN for the Ingress annotation. null until validation has completed."
+  value       = module.dns.validated_certificate_arn
+}
+
+output "dns_alias_record_fqdn" {
+  description = "ALB alias record FQDN, or null while alb_name is empty"
+  value       = module.dns.alias_record_fqdn
+}
+
+output "lb_controller_role_arn" {
+  description = "IRSA role ARN for the AWS Load Balancer Controller service account"
+  value       = module.lb_controller.role_arn
+}

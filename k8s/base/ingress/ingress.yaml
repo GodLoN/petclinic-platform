@@ -1,0 +1,52 @@
+# Dev ingress for the API Gateway (PETPLAT-30). Spec: docs/technical-spec.md#dns-and-ingress
+#
+# DO NOT apply this file as-is. Two placeholders must be replaced by scripts/render-ingress.sh, which
+# refuses to render when either is missing or invalid:
+#   REPLACE_WITH_VALIDATED_CERTIFICATE_ARN  <- dns_validated_certificate_arn (not dns_certificate_arn,
+#                                              which may still be PENDING_VALIDATION)
+#   REPLACE_WITH_ALB_SECURITY_GROUP_ID      <- alb_sg_id (the vpc module's petclinic-dev-alb-sg)
+#
+# Prerequisites: AWS Load Balancer Controller running, namespace petclinic-dev, and a Service named
+# api-gateway on port 8080 in that namespace. The Service does not exist yet (the Helm chart is not
+# built). Without it the controller cannot build the ALB model, so no ALB is created. See
+# terraform/modules/dns/README.md.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: api-gateway
+  namespace: petclinic-dev
+  labels:
+    app.kubernetes.io/name: api-gateway
+    app.kubernetes.io/part-of: petclinic
+    app.kubernetes.io/managed-by: kubectl
+    app.kubernetes.io/component: infrastructure
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    # Fixed name so Terraform (var.alb_name) can look the ALB up for the Route 53 alias record.
+    alb.ingress.kubernetes.io/load-balancer-name: petclinic-dev-alb
+    alb.ingress.kubernetes.io/certificate-arn: "REPLACE_WITH_VALIDATED_CERTIFICATE_ARN"
+    # Custom frontend security group (80/443 from the internet). When a custom group is supplied the
+    # controller adds NO node rules by default, so manage-backend-security-group-rules must be true.
+    # The controller then attaches its shared backend SG to the ALB and opens the pod port (8080) on
+    # the node SG (each node ENI has exactly one SG, so it resolves it without a cluster tag).
+    alb.ingress.kubernetes.io/security-groups: "REPLACE_WITH_ALB_SECURITY_GROUP_ID"
+    alb.ingress.kubernetes.io/manage-backend-security-group-rules: "true"
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}, {"HTTPS": 443}]'
+    alb.ingress.kubernetes.io/ssl-redirect: "443"
+    alb.ingress.kubernetes.io/healthcheck-path: /actuator/health
+    alb.ingress.kubernetes.io/healthcheck-port: "8080"
+spec:
+  # spec.ingressClassName replaces the deprecated kubernetes.io/ingress.class annotation.
+  ingressClassName: alb
+  rules:
+    - host: petclinic-dev.godlonlabs.com.ng
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: api-gateway
+                port:
+                  number: 8080

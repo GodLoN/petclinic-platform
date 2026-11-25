@@ -468,7 +468,7 @@ spec:
 
 | Parameter | Value |
 |-----------|-------|
-| Domain | `*.{domain}` (wildcard) |
+| Domain | Hostname-specific: `petclinic-dev.{domain}` (dev), `petclinic.{domain}` (prod). **Departure from the original wildcard `*.{domain}`**, see `terraform/modules/dns/README.md` |
 | Validation Method | DNS (Route 53) |
 | Region | `eu-central-1` (same as ALB) |
 
@@ -476,7 +476,7 @@ spec:
 
 | Parameter | Value |
 |-----------|-------|
-| Hosted Zone | `{domain}` (provided as variable) |
+| Hosted Zone | `{domain}`, created by the dev root (the domain is registered externally at DomainKing). Prod looks it up. Nameservers are output for registrar delegation |
 | Dev Record | `petclinic-dev.{domain}` → ALB (A record, alias) |
 | Prod Record | `petclinic.{domain}` → ALB (A record, alias) |
 

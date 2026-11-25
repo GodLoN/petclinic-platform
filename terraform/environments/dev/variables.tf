@@ -25,3 +25,21 @@ variable "eks_public_access_cidrs" {
   description = "CIDR blocks allowed to reach the public EKS API endpoint (set your workstation /32 in terraform.tfvars; 0.0.0.0/0 is rejected)"
   type        = list(string)
 }
+
+variable "domain_name" {
+  description = "Registered apex domain served by the public Route 53 zone"
+  type        = string
+  default     = "godlonlabs.com.ng"
+}
+
+variable "dns_wait_for_certificate_validation" {
+  description = "false: request the ACM certificate only. true: wait for validation. Set true only after DomainKing delegates the domain to the Route 53 nameservers."
+  type        = bool
+  default     = false
+}
+
+variable "alb_name" {
+  description = "Name of the ALB created by the AWS Load Balancer Controller. Empty skips the alias record until the ALB exists."
+  type        = string
+  default     = ""
+}

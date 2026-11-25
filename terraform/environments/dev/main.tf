@@ -95,3 +95,33 @@ module "rds" {
   skip_final_snapshot     = true
   deletion_protection     = false
 }
+
+# DNS: public hosted zone, hostname-specific ACM certificate, optional ALB alias (PETPLAT-28, 31, 32).
+# Dev owns the single public hosted zone.
+# Certificate validation is staged: see modules/dns/README.md and the variable
+# dns_wait_for_certificate_validation.
+module "dns" {
+  source = "../../modules/dns"
+
+  project     = var.project
+  environment = var.environment
+
+  domain_name             = var.domain_name
+  create_zone             = true
+  certificate_domain_name = "petclinic-dev.${var.domain_name}"
+  wait_for_validation     = var.dns_wait_for_certificate_validation
+  alb_name                = var.alb_name
+  cluster_name            = module.eks.cluster_name
+}
+
+# IAM policy and IRSA role for the AWS Load Balancer Controller (PETPLAT-29). The controller is
+# installed with scripts/install-lb-controller.sh.
+module "lb_controller" {
+  source = "../../modules/lb-controller"
+
+  project     = var.project
+  environment = var.environment
+
+  oidc_provider_arn = module.eks.oidc_provider_arn
+  oidc_provider_url = module.eks.oidc_provider_url
+}
