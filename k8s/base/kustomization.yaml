@@ -1,0 +1,14 @@
+# The seven services that can start today. genai-service is separate (k8s/base/genai-service) because it
+# needs an OpenAI key. Namespaces, external-secrets and ingress are deliberately NOT included.
+# No namespace here: each overlay sets it.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - rds-ca
+  - config-server
+  - discovery-server
+  - api-gateway
+  - customers-service
+  - visits-service
+  - vets-service
+  - admin-server

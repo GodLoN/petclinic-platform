@@ -1,0 +1,39 @@
+# Dev settings shared by overlays/dev and overlays/dev-genai. Do NOT patch resources here: base values
+# (including api-gateway's) must flow through unchanged.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+# Fail closed: this label value is invalid on purpose, so the API server rejects a direct apply of the
+# source overlay. scripts/render-k8s.sh replaces it.
+labels:
+  - pairs:
+      petclinic.io/rendered: NOT RENDERED.invalid
+patches:
+  - path: rollout-patch.yaml
+    target:
+      kind: Deployment
+# Registry host is substituted by scripts/render-k8s.sh. Digests are the existing dev v1.0.0 images.
+images:
+  - name: petclinic/config-server
+    newName: ECR_REGISTRY.invalid/petclinic-dev/config-server
+    digest: sha256:d832ac144af815294572cba0368f3ddcdc8df02222b560aa07d3d6fc98b6a77e # v1.0.0
+  - name: petclinic/discovery-server
+    newName: ECR_REGISTRY.invalid/petclinic-dev/discovery-server
+    digest: sha256:55ba7cb9bb0d2b9c61f95dc53963866d50f53725e8027d3abac235b411983629 # v1.0.0
+  - name: petclinic/api-gateway
+    newName: ECR_REGISTRY.invalid/petclinic-dev/api-gateway
+    digest: sha256:c84fc9bbf7d20ae4049651a7159a396bba6886503e87b3a820b4effbab976841 # v1.0.0
+  - name: petclinic/customers-service
+    newName: ECR_REGISTRY.invalid/petclinic-dev/customers-service
+    digest: sha256:d209dc4d0852e3cd87d165ff6cb08a8155a055601a6e828c351d4af549033f23 # v1.0.0
+  - name: petclinic/visits-service
+    newName: ECR_REGISTRY.invalid/petclinic-dev/visits-service
+    digest: sha256:e79b1dca06e6ce57472ce91559d7de81228263efec6b4e9546ae183963153a1f # v1.0.0
+  - name: petclinic/vets-service
+    newName: ECR_REGISTRY.invalid/petclinic-dev/vets-service
+    digest: sha256:d9d094579f55906e6f9cf0510227a5ad7e721305b06026cf6eb15d233fd816ac # v1.0.0
+  - name: petclinic/genai-service
+    newName: ECR_REGISTRY.invalid/petclinic-dev/genai-service
+    digest: sha256:140987a6fc009becea5fb7b1700716c17f662cc41a33cd83b2d3cbdc3c476147 # v1.0.0
+  - name: petclinic/admin-server
+    newName: ECR_REGISTRY.invalid/petclinic-dev/admin-server
+    digest: sha256:8cf38c9bb900eabca9ee1ea537700b1deca29a37a44c65f0cdb3922f628f14cd # v1.0.0

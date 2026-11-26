@@ -6,6 +6,8 @@
 
 ---
 
+> **Cost and free-tier statements in this backlog are unverified** (marked 2026-11-26). Prices, savings and free-tier or free-trial eligibility are original planning assumptions, including those in acceptance criteria.
+
 ## Epics Overview
 
 | Epic # | Epic | Priority | Stories |
@@ -606,6 +608,8 @@ Run `terraform apply` and verify the EKS cluster is operational.
 - [ ] OIDC provider visible in IAM console
 - [ ] CoreDNS and kube-proxy running: `kubectl get pods -n kube-system`
 
+> **Implementation note (2026-11-26):** dev now runs 3 nodes (desired 3, minimum 2, maximum 4), all Ready. The 2-node criteria reflect the original sizing; prod stays at 2.
+
 ---
 
 ### PETPLAT-17: Wire EKS module into prod environment
@@ -951,6 +955,8 @@ Install the AWS Load Balancer Controller on EKS using Helm (`aws-load-balancer-c
 - [ ] IngressClass resource created for `alb`
 - [ ] Verified: controller can create ALBs (test with a simple Ingress)
 
+> **Implementation note (2026-11-26):** controller v2.14.1 installed in dev and reconciling the Ingress.
+
 ---
 
 ### PETPLAT-30: Create Ingress manifest for API Gateway
@@ -975,6 +981,8 @@ Create the K8s Ingress resource that routes external HTTPS traffic to the API Ga
 - [ ] Health check path: `/actuator/health`
 - [ ] ALB created and accessible after applying
 
+> **Implementation note (2026-11-26):** applied in dev. HTTP redirects to HTTPS and HTTPS returns 200. TLS policy `ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09` applied and verified: TLS 1.2 and 1.3 accepted, 1.0 and 1.1 rejected by the server; public owners, pet types, vets and visits reads 200. Post-quantum key exchange not tested. Limitations: seven services deployed, GenAI pending; backend security group allows broad load balancer egress; public demo routes have no authentication. See `terraform/modules/dns/README.md`.
+
 ---
 
 ### PETPLAT-31: Create DNS record pointing to ALB
@@ -996,6 +1004,8 @@ Create a Route 53 A record (alias) pointing the domain to the ALB created by the
 - [ ] Record type: A with alias to ALB
 - [ ] App accessible via domain name over HTTPS
 - [ ] HTTP redirects to HTTPS
+
+> **Implementation note (2026-11-26):** dev alias resolves publicly. Delegation and the ACM certificate (`ISSUED`) verified.
 
 ---
 
@@ -1200,6 +1210,10 @@ Create namespace definitions for dev and prod.
 
 ---
 
+> **Implementation note (2026-11-25, status 2026-11-26):** two per-environment files in `k8s/base/namespaces/` instead of `namespaces.yaml`, with Pod Security labels. The dev namespace exists in the cluster; the prod namespace file is not applied (2026-11-26). See `docs/kubernetes-deployment.md`.
+
+---
+
 ### PETPLAT-39: Create Config Server K8s manifests
 
 **Type:** Story
@@ -1228,6 +1242,10 @@ Config Server must deploy first. All other services depend on it.
 
 ---
 
+> **Implementation note (2026-11-25, status 2026-11-26):** no Actuator in the image: TCP startup/liveness, `/application/default` readiness (verified in dev 2026-11-26). No init container. Git URI and pinned commit instead of `GIT_REPO`. Deployed to dev and Ready (2026-11-26). See `docs/kubernetes-deployment.md`.
+
+---
+
 ### PETPLAT-40: Create Discovery Server K8s manifests
 
 **Type:** Story
@@ -1249,6 +1267,10 @@ Discovery Server (Eureka) depends on Config Server. Must be running before domai
 - [ ] Probes: readiness and liveness on /actuator/health endpoints
 - [ ] Resources: requests cpu=100m, memory=128Mi; limits cpu=500m, memory=512Mi
 - [ ] `kubectl apply --dry-run=client` passes
+
+---
+
+> **Implementation note (2026-11-25, status 2026-11-26):** waits for Config Server only. `CONFIG_SERVER_URL` set. Deployed to dev and Ready (2026-11-26). See `docs/kubernetes-deployment.md`.
 
 ---
 
@@ -1279,6 +1301,10 @@ Create manifests for the three database-backed services. They need MySQL connect
 
 ---
 
+> **Implementation note (2026-11-25, status 2026-11-26):** verified TLS, SQL init and Hibernate DDL disabled, `petclinic-db-credentials`. vets adds the `production` profile. Database reads verified in dev over verified TLS (2026-11-26); writes not tested. Deployed to dev and Ready (2026-11-26). See `docs/kubernetes-deployment.md`.
+
+---
+
 ### PETPLAT-42: Create GenAI Service K8s manifests
 
 **Type:** Story
@@ -1303,6 +1329,10 @@ GenAI service needs the OpenAI API key from Secrets Manager (synced to K8s Secre
 
 ---
 
+> **Implementation note (2026-11-25, status 2026-11-26):** required `OPENAI_API_KEY` reference; excluded from `overlays/dev` until the secret is synchronized. Not deployable yet: OpenAI key pending. Written and dry-run checked, **not deployed** (2026-11-26). See `docs/kubernetes-deployment.md`.
+
+---
+
 ### PETPLAT-43: Create API Gateway K8s manifests
 
 **Type:** Story
@@ -1321,9 +1351,13 @@ API Gateway routes traffic to all domain services and serves the frontend. This 
 - [ ] `k8s/base/api-gateway/` — Deployment (port 8080), Service (ClusterIP), ServiceAccount
 - [ ] CONFIG_SERVER_URL and DISCOVERY_SERVER_URL env vars
 - [ ] Probes: readiness and liveness
-- [ ] Resources: cpu=200m/1000m, memory=128Mi/512Mi (gateway handles more traffic)
+- [ ] Resources: cpu=128m/500m, memory=256Mi/512Mi (gateway handles more traffic)
 - [ ] Service is the target for the Ingress resource
 - [ ] `kubectl apply --dry-run=client` passes
+
+---
+
+> **Implementation note (2026-11-25, status 2026-11-26):** resources 128m/256Mi requests, 500m/512Mi limits (verified live 2026-11-26). `DISCOVERY_SERVER_URL` omitted (nothing reads it). Deployed to dev and Ready (2026-11-26). See `docs/kubernetes-deployment.md`.
 
 ---
 
@@ -1347,6 +1381,10 @@ Spring Boot Admin for monitoring all services.
 - [ ] Probes on /actuator/health endpoints
 - [ ] Resources: cpu=100m/500m, memory=128Mi/512Mi
 - [ ] `kubectl apply --dry-run=client` passes
+
+---
+
+> **Implementation note (2026-11-25, status 2026-11-26):** deployed to dev and Ready (2026-11-26). See `docs/kubernetes-deployment.md`.
 
 ---
 
@@ -1383,6 +1421,10 @@ Define dev environment settings that patch base manifests for the dev environmen
 
 ---
 
+> **Implementation note (2026-11-25, status 2026-11-26):** Kustomize `k8s/overlays/dev` and `dev-genai`; digest-pinned `v1.0.0`; Helm translation pending (E-16). Seven-service render deployed to dev (2026-11-26); `dev-genai` not applied. See `docs/kubernetes-deployment.md`.
+
+---
+
 ### PETPLAT-46: Create prod overlay patches
 
 **Type:** Story
@@ -1409,6 +1451,10 @@ Define prod environment settings with production-appropriate configuration. Thes
 
 ---
 
+> **Implementation note (2026-11-25):** render only. discovery-server stays at 1 replica: standalone Eureka replicas do not share a registry. Helm translation pending. Written and dry-run checked, **not deployed**. See `docs/kubernetes-deployment.md`.
+
+---
+
 ### PETPLAT-47: Add Horizontal Pod Autoscaler for prod
 
 **Type:** Story
@@ -1429,6 +1475,10 @@ Add HPA resources in prod overlay for stateless services.
 - [ ] HPA for genai-service: min=1, max=3, target CPU=70%
 - [ ] Metrics server installed on EKS (required for HPA)
 - [ ] `kubectl apply --dry-run=client` passes
+
+---
+
+> **Implementation note (2026-11-25):** HPA manifests render. Metrics Server is not installed; not applied or verified. Written and dry-run checked, **not deployed**. See `docs/kubernetes-deployment.md`.
 
 ---
 

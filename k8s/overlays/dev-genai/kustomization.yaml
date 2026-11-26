@@ -1,0 +1,9 @@
+# Dev: all eight. Use only after openai-api-key is synchronized.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: petclinic-dev
+resources:
+  - ../../base
+  - ../../base/genai-service
+components:
+  - ../../components/dev-settings

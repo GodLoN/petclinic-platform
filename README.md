@@ -93,5 +93,5 @@ petclinic-platform/
 
 | Environment | K8s Namespace | RDS | Purpose |
 |-------------|---------------|-----|---------|
-| dev | `petclinic-dev` | db.t4g.micro, single-AZ (free tier) | Development & testing |
-| prod | `petclinic-prod` | db.t4g.micro, single-AZ (free tier) | Production |
+| dev | `petclinic-dev` | db.t4g.micro, single-AZ (free-tier eligibility unverified) | Development & testing |
+| prod | `petclinic-prod` | db.t4g.micro, single-AZ (free-tier eligibility unverified) | Production |

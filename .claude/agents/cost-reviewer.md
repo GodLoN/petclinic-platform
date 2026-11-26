@@ -46,8 +46,8 @@ Review infrastructure code for cost implications, estimate monthly spend per env
 ## Cost Comparison
 
 Always compare dev vs prod costs and explain why they differ:
-- Dev: single-AZ RDS (db.t4g.micro free tier), 2x t4g.small nodes (Graviton free trial), all-public subnets (no NAT)
-- Prod: single-AZ RDS (db.t4g.micro free tier), 2x t4g.small nodes (Graviton free trial), all-public subnets (no NAT)
+- Dev: single-AZ RDS (db.t4g.micro, free-tier eligibility unverified), 3x t4g.small nodes (free-trial eligibility unverified), all-public subnets (no NAT)
+- Prod: single-AZ RDS (db.t4g.micro, free-tier eligibility unverified), 2x t4g.small nodes (free-trial eligibility unverified), all-public subnets (no NAT)
 
 ## Output Format
 
@@ -59,7 +59,7 @@ Always compare dev vs prod costs and explain why they differ:
 | Resource | Dev (monthly) | Prod (monthly) | Notes |
 |----------|--------------|----------------|-------|
 | EKS control plane | $73 | $73 | Fixed cost per cluster |
-| EC2 nodes (2x t4g.small) | $xxx | $xxx | ARM/Graviton free trial |
+| EC2 nodes (t4g.small: dev 3x, prod 2x) | $xxx | $xxx | ARM/Graviton; free-trial eligibility unverified |
 | RDS MySQL | $xxx | $xxx | Both single-AZ (Multi-AZ disabled for cost) |
 | NAT Gateway | $0 | $0 | Not used (all-public subnet design) |
 | ALB | $xxx | $xxx | Per-hour + LCU |

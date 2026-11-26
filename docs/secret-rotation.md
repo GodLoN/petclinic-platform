@@ -1,6 +1,6 @@
 # Secret handling: manual entry, refresh and rotation
 
-**Last Updated:** 2026-11-25
+**Last Updated:** 2026-11-26
 
 **Purpose:** How secret values reach pods from AWS Secrets Manager through External Secrets Operator (ESO), how to enter the OpenAI key without exposing it, and what happens on refresh, recreation and rotation. Tickets: PETPLAT-33 to 37.
 
@@ -18,7 +18,7 @@
 
 | AWS secret | Owner | Kubernetes Secret (namespace `petclinic-{env}`) | Keys | Status |
 |------------|-------|--------------------------------------------------|------|--------|
-| `petclinic/{env}/rds-credentials` | `terraform/modules/rds/` (exists, never edited by this work) | `petclinic-db-credentials` | `username`, `password` | Dev: `SecretSynced`, both keys MATCH (2026-11-25). Not yet consumed by application pods. Prod pending |
+| `petclinic/{env}/rds-credentials` | `terraform/modules/rds/` (exists, never edited by this work) | `petclinic-db-credentials` | `username`, `password` | Dev: `SecretSynced`, both keys MATCH (2026-11-25). Consumed by the database services (2026-11-26). Prod pending |
 | `petclinic/{env}/openai-api-key` | `terraform/modules/secrets/` (empty container, no value) | `openai-api-key` | `OPENAI_API_KEY` | Dev: empty AWS container created. ExternalSecret optional and not applied. Synchronization **pending** until a value exists |
 
 The spec and tutorial name the Kubernetes Secret `rds-credentials`. The assignment name `petclinic-db-credentials` is used. The AWS secret name is unchanged. Services will read it with `secretKeyRef` (`SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`).
@@ -102,4 +102,4 @@ A recreated secret gets a new ARN suffix. The ESO IAM policy lists exact ARNs fr
 ```bash
 ./scripts/verify-db-secret.sh --env dev
 ```
-Output is limited to the ExternalSecret status, key names and MATCH or FAIL per key. It never prints a value, a base64 string or a hash. Dev result on 2026-11-25: `username` MATCH, `password` MATCH. Application-pod consumption is **pending**. The OpenAI ExternalSecret verification (PETPLAT-36) is **pending** until a value exists.
+Output is limited to the ExternalSecret status, key names and MATCH or FAIL per key. It never prints a value, a base64 string or a hash. Dev result on 2026-11-25: `username` MATCH, `password` MATCH. Application-pod consumption was confirmed in dev on 2026-11-26. The OpenAI ExternalSecret verification (PETPLAT-36) is **pending** until a value exists.

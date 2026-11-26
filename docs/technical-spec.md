@@ -210,14 +210,14 @@ Created from EKS cluster identity issuer URL. Required for IRSA (IAM Roles for S
 | Node Group Name | `petclinic-dev-nodes` | `petclinic-prod-nodes` |
 | Instance Types | `["t4g.small"]` | `["t4g.small"]` |
 | Architecture | ARM64 (Graviton) | ARM64 (Graviton) |
-| Capacity Type | `ON_DEMAND` (free trial until Dec 2026) | `ON_DEMAND` (free trial until Dec 2026) |
+| Capacity Type | `ON_DEMAND` (free-trial eligibility unverified) | `ON_DEMAND` (free-trial eligibility unverified) |
 | Min Size | 2 | 2 |
 | Max Size | 4 | 4 |
-| Desired Size | 2 | 2 |
+| Desired Size | 3 | 2 |
 | Disk Size | 20 GB | 20 GB |
-| AMI Type | `AL2_ARM_64` | `AL2_ARM_64` |
+| AMI Type | `AL2023_ARM_64_STANDARD` | `AL2023_ARM_64_STANDARD` |
 
-> **Cost note:** t4g.small instances (2 vCPU, 2 GiB) are eligible for the AWS Graviton free trial (750 hrs/month until Dec 2026). Both dev and prod use identical sizing — this is a cost optimization for a learning project. In production, you would use larger instances (e.g., m7g.xlarge). Students should understand this trade-off.
+> **Cost note:** **Free-trial eligibility is unverified.** The original design assumed `t4g.small` instances (2 vCPU, 2 GiB) fall under the AWS Graviton free trial (750 hrs/month until Dec 2026). Check the current terms and the account's billing, especially with three dev nodes. Both dev and prod use identical sizing — this is a cost optimization for a learning project. In production, you would use larger instances (e.g., m7g.xlarge). Students should understand this trade-off.
 
 ### Node IAM Role Policies
 
@@ -305,7 +305,7 @@ docker push {account}.dkr.ecr.eu-central-1.amazonaws.com/petclinic-{env}/{servic
 
 ### Cost
 
-ECR Private: 500 MB free tier, then $0.10/GB/month. With 8 services at ~200 MB each, total storage is ~8-10 GB = **~$1/month** beyond free tier. Negligible cost that buys production-correct patterns: private images, lifecycle policies, scan-on-push, tag immutability.
+ECR Private (prices, totals and free-tier eligibility unverified): 500 MB free tier, then $0.10/GB/month. With 8 services at ~200 MB each, total storage is ~8-10 GB = **~$1/month** beyond free tier. Negligible cost that buys production-correct patterns: private images, lifecycle policies, scan-on-push, tag immutability.
 
 ---
 
@@ -326,7 +326,7 @@ ECR Private: 500 MB free tier, then $0.10/GB/month. With 8 services at ~200 MB e
 | Skip Final Snapshot | `true` | `true` |
 | Deletion Protection | `false` | `false` |
 
-> **Cost note:** db.t4g.micro (2 vCPU, 1 GiB) is AWS RDS free tier eligible (750 hrs/month for 12 months, 20 GB gp2 storage). Both dev and prod use identical sizing — this is a cost optimization for a learning project. In production, you would use db.r7g.large or higher with Multi-AZ, gp3 storage, 30-day backups, deletion protection, and a final snapshot. Students should understand these implications.
+> **Cost note:** **Free-tier eligibility is unverified.** The original design assumed db.t4g.micro (2 vCPU, 1 GiB) falls under the AWS RDS free tier (750 hrs/month for 12 months, 20 GB gp2 storage). Both dev and prod use identical sizing — this is a cost optimization for a learning project. In production, you would use db.r7g.large or higher with Multi-AZ, gp3 storage, 30-day backups, deletion protection, and a final snapshot. Students should understand these implications.
 | DB Identifier | `petclinic-dev-mysql` | `petclinic-prod-mysql` |
 | Master Username | `petclinic` | `petclinic` |
 | Master Password | Generated via `random_password` | Generated via `random_password` |
@@ -515,6 +515,16 @@ alb.ingress.kubernetes.io/healthcheck-port: "8080"
 |------|-----------------|------|
 | `/` | `api-gateway` | 8080 |
 
+The annotations above are the base set; `k8s/base/ingress/ingress.yaml` is authoritative. It also sets the TLS policy:
+
+```yaml
+alb.ingress.kubernetes.io/ssl-policy: ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09
+```
+
+Applied and verified in dev (2026-11-26): TLS 1.2 and 1.3 accepted, TLS 1.0 and 1.1 rejected by the server; HTTP 301 to HTTPS; HTTPS and public API reads 200. Post-quantum key exchange was not tested. Prod is not applied.
+
+Dev limitations: seven services deployed (GenAI pending its OpenAI secret); the controller's backend security group allows all outbound traffic from the load balancer; the public demo routes, including actuator and write endpoints, have no authentication. Details: [DNS and ingress](../terraform/modules/dns/README.md#tls-policy).
+
 All routing to backend services is handled by the API Gateway (Spring Cloud Gateway), not by the ALB Ingress.
 
 ---
@@ -608,7 +618,7 @@ app.kubernetes.io/component: "{server|service|gateway|admin}"
 | Readiness | `/actuator/health/readiness` | Service port | 10s | 5s | 3 |
 | Liveness | `/actuator/health/liveness` | Service port | 15s | 5s | 3 |
 
-The startupProbe runs first and disables readiness and liveness checks until Spring Boot has fully initialized. Once startup passes, readiness and liveness take over. Config Server uses `/actuator/health` for all three probes.
+The startupProbe runs first and disables readiness and liveness checks until Spring Boot has fully initialized. Once startup passes, readiness and liveness take over. **Config Server exception:** its image has no Actuator. It uses TCP startup and liveness probes and `GET /application/default` for readiness (verified in dev, 2026-11-26). See `docs/kubernetes-deployment.md`.
 
 ### Resource Requests and Limits
 
@@ -616,14 +626,14 @@ The startupProbe runs first and disables readiness and liveness checks until Spr
 |---------|-------------|-----------|----------------|--------------|
 | config-server | 100m | 500m | 128Mi | 512Mi |
 | discovery-server | 100m | 500m | 128Mi | 512Mi |
-| api-gateway | 200m | 1000m | 128Mi | 512Mi |
+| api-gateway | 128m | 500m | 256Mi | 512Mi |
 | customers-service | 100m | 500m | 128Mi | 512Mi |
 | visits-service | 100m | 500m | 128Mi | 512Mi |
 | vets-service | 100m | 500m | 128Mi | 512Mi |
 | genai-service | 100m | 500m | 128Mi | 512Mi |
 | admin-server | 100m | 500m | 128Mi | 512Mi |
 
-API Gateway gets higher CPU (200m/1000m) because it handles all incoming traffic routing. Memory requests are set to 128Mi (with 512Mi limit) to fit on t4g.small nodes (2 GiB RAM). Spring Boot services idle around 200-300 MiB — the 512Mi limit provides headroom for spikes.
+API Gateway requests more CPU and memory (128m, 256Mi) than the other services because it handles all incoming traffic. Other services request 128Mi (512Mi limit) to fit on `t4g.small` nodes (2 GiB RAM). Measured idle use in dev was about 240-390Mi per service, above the requests.
 
 ### Environment Variables per Service
 
@@ -650,21 +660,21 @@ API Gateway gets higher CPU (200m/1000m) because it handles all incoming traffic
 
 ### Init Containers (Startup Order Enforcement)
 
-Services that depend on Config Server use an init container that waits for Config Server to be healthy:
+Config Server has no init container. Services that depend on it wait for `http://config-server:8888/application/default` (not an Actuator path):
 
 ```yaml
 initContainers:
   - name: wait-for-config-server
     image: busybox:1.36
-    command: ['sh', '-c', 'until wget -qO- http://config-server:8888/actuator/health; do sleep 5; done']
+    command: ['sh', '-c', 'until wget -qO- http://config-server:8888/application/default; do sleep 5; done']
 ```
 
-Services that depend on Discovery Server (all except Config Server) add a second init container:
+Services that depend on Discovery Server (all except Config Server and Discovery Server itself) add a second init container:
 
 ```yaml
   - name: wait-for-discovery-server
     image: busybox:1.36
-    command: ['sh', '-c', 'until wget -qO- http://discovery-server:8761/actuator/health; do sleep 5; done']
+    command: ['sh', '-c', 'until wget -qO- http://discovery-server:8761/actuator/health/readiness; do sleep 5; done']
 ```
 
 ### SecurityContext (All Deployments)
@@ -696,6 +706,10 @@ Each service directory contains:
 ---
 
 ## Kubernetes Overlays
+
+Implemented with Kustomize in Section 9; departures (including prod discovery-server at 1 replica) are listed in `docs/kubernetes-deployment.md`.
+
+**Incomplete:** genai-service is not deployed (OpenAI secret pending), and prod is not deployed or deployable (render only).
 
 ### Dev Overlay (`k8s/overlays/dev/`)
 
@@ -1013,14 +1027,16 @@ Five IAM Roles for Service Accounts, each with OIDC trust policy scoped to a spe
 
 ## Scaling and Cost
 
-### Monthly Cost Estimate (Free Tier Optimized)
+### Monthly Cost Estimate (unverified)
+
+> **Unverified.** The prices, totals and free-tier eligibility in this section are original design assumptions. They have not been checked against current AWS pricing or this account's billing, and do not reflect the third dev node or its disk and public IPv4 address. Do not use them as a quotation.
 
 This is a learning project. Instance choices maximize AWS free tier eligibility.
 
-| Resource | Dev (~) | Prod (~) | Free Tier |
+| Resource | Dev (~, unverified) | Prod (~, unverified) | Free tier (unverified) |
 |----------|---------|----------|-----------|
 | EKS Control Plane | $73 | $73 | None — unavoidable cost |
-| EC2 Nodes (2x t4g.small) | $0 | $0 | Graviton free trial (750 hrs/mo until Dec 2026) |
+| EC2 Nodes (`t4g.small`: dev 3, prod 2) | not re-estimated | $0 | Graviton free trial (750 hrs/mo until Dec 2026). The $0 and total figures assumed 2 dev nodes |
 | RDS MySQL (db.t4g.micro) | $0 | $0 | RDS free tier (750 hrs/mo, 12 months) |
 | ALB | $0 | $0 | Free tier (750 hrs/mo, 12 months) |
 | S3 + DynamoDB (state) | $1 | $1 | Mostly free tier |
@@ -1029,7 +1045,7 @@ This is a learning project. Instance choices maximize AWS free tier eligibility.
 | Route 53 | $1 | $1 | $0.50/zone + queries |
 | Secrets Manager | $1 | $1 | $0.40/secret/month (~3 secrets) |
 | Data Transfer | $1 | $1 | 100 GB/mo free |
-| **Total** | **~$80/mo** | **~$80/mo** | EKS control plane is the main cost |
+| **Total (unverified)** | **~$80/mo** | **~$80/mo** | EKS control plane is the main cost |
 
 > **Students should `terraform destroy` after each session** to minimize EKS control plane charges. At $0.10/hr, running EKS for 10 hours/week = ~$17/month. Target: **entire course under $50 AWS spend.**
 
@@ -1041,9 +1057,9 @@ No NAT Gateway cost ($0 saved vs ~$35-65/mo with NAT).
 |-----------|-------|
 | Instance Types (mixed) | `t4g.small`, `t4g.medium` |
 | Capacity Type | `SPOT` (with on-demand fallback) |
-| Savings | ~60-70% on compute (when free trial expires) |
+| Savings | ~60-70% on compute, unverified (when free trial expires) |
 
-> **Note:** While the Graviton free trial is active, spot instances provide no cost benefit. This configuration is documented for when the free trial expires or for production use with larger instances.
+> **Note (eligibility unverified):** While the Graviton free trial is active, spot instances provide no cost benefit. This configuration is documented for when the free trial expires or for production use with larger instances.
 
 ### Budget Alerts
 
@@ -1138,7 +1154,7 @@ No NAT Gateway cost ($0 saved vs ~$35-65/mo with NAT).
 | `cluster_sg_id` | string | Cluster security group ID | — |
 | `node_sg_id` | string | Node security group ID | — |
 | `node_instance_types` | list(string) | Instance types for nodes | `["t4g.small"]` |
-| `node_ami_type` | string | AMI type for nodes | `"AL2_ARM_64"` |
+| `node_ami_type` | string | AMI type for nodes | `"AL2023_ARM_64_STANDARD"` |
 | `node_min_size` | number | Min node count | `2` |
 | `node_max_size` | number | Max node count | `4` |
 | `node_desired_size` | number | Desired node count | `2` |
@@ -1339,7 +1355,7 @@ securityContext:
 helm-values/
 ├── config-server.yaml         # port: 8888, no init containers, no MySQL
 ├── discovery-server.yaml      # port: 8761, wait-for-config init container
-├── api-gateway.yaml           # port: 8080, higher CPU (200m/1000m)
+├── api-gateway.yaml           # port: 8080, higher requests (128m, 256Mi)
 ├── customers-service.yaml     # port: 8081, MySQL env vars, wait-for inits
 ├── visits-service.yaml        # port: 8082, MySQL env vars, wait-for inits
 ├── vets-service.yaml          # port: 8083, MySQL env vars, wait-for inits
@@ -1525,7 +1541,7 @@ spec:
         volumeType: gp3
 ```
 
-> **Note:** When the Graviton free trial is active, use `on-demand` only. After expiry, add `spot` to `capacity-type` for cost savings. Karpenter's Spot diversification picks the cheapest available instance type.
+> **Note (eligibility unverified):** When the Graviton free trial is active, use `on-demand` only. After expiry, add `spot` to `capacity-type` for cost savings. Karpenter's Spot diversification picks the cheapest available instance type.
 
 ---
 

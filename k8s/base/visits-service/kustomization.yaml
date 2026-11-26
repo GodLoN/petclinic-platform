@@ -1,0 +1,24 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - serviceaccount.yaml
+  - service.yaml
+  - deployment.yaml
+configMapGenerator:
+  # The generated name carries a content hash, so a changed value rolls the Deployment.
+  - name: visits-service-config
+    options:
+      labels:
+        app.kubernetes.io/name: visits-service
+        app.kubernetes.io/part-of: petclinic
+        app.kubernetes.io/managed-by: kubectl
+        app.kubernetes.io/component: backend
+    literals:
+      - 'CONFIG_SERVER_URL=http://config-server:8888'
+      # Overrides the config repository, which exposes every actuator endpoint.
+      - 'MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE=health,info,metrics,prometheus'
+      # Overrides the mysql profile. Verified TLS to RDS. The host is substituted by scripts/render-k8s.sh.
+      - 'SPRING_DATASOURCE_URL=jdbc:mysql://RDS_ENDPOINT.invalid:3306/petclinic?sslMode=VERIFY_IDENTITY&trustCertificateKeyStoreUrl=file:/etc/rds-tls/truststore.p12&trustCertificateKeyStoreType=PKCS12&trustCertificateKeyStorePassword=changeit&fallbackToSystemTrustStore=false'
+      # The schema and seed data already exist. Never initialise or alter them.
+      - 'SPRING_SQL_INIT_MODE=never'
+      - 'SPRING_JPA_HIBERNATE_DDLAUTO=none'

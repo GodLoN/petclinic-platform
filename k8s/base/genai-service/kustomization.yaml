@@ -1,0 +1,19 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - serviceaccount.yaml
+  - service.yaml
+  - deployment.yaml
+configMapGenerator:
+  # The generated name carries a content hash, so a changed value rolls the Deployment.
+  - name: genai-service-config
+    options:
+      labels:
+        app.kubernetes.io/name: genai-service
+        app.kubernetes.io/part-of: petclinic
+        app.kubernetes.io/managed-by: kubectl
+        app.kubernetes.io/component: backend
+    literals:
+      - 'CONFIG_SERVER_URL=http://config-server:8888'
+      # Overrides the config repository, which exposes every actuator endpoint.
+      - 'MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE=health,info,metrics,prometheus'

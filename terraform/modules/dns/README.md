@@ -1,6 +1,6 @@
 # DNS and ingress (dns and lb-controller modules)
 
-**Last Updated:** 2026-11-24
+**Last Updated:** 2026-11-26
 
 **Purpose:** Public Route 53 hosted zone for `godlonlabs.com.ng` (registered at DomainKing), a hostname-specific ACM certificate, the AWS Load Balancer Controller IAM/IRSA role, the dev Ingress and a conditional ALB alias record. Tickets: PETPLAT-28 to 32.
 
@@ -11,21 +11,33 @@
 3. [Certificate states: requested versus ready](#certificate-states-requested-versus-ready)
 4. [Staged deployment sequence](#staged-deployment-sequence)
 5. [Why no ALB appears without the api-gateway Service](#why-no-alb-appears-without-the-api-gateway-service)
-6. [Versions](#versions)
-7. [Cleanup and recreating the zone](#cleanup-and-recreating-the-zone)
+6. [Load balancer security groups](#load-balancer-security-groups)
+7. [TLS policy](#tls-policy)
+8. [Versions](#versions)
+9. [Cleanup and recreating the zone](#cleanup-and-recreating-the-zone)
 
 ## Status
 
-**Done (checkpoint):** code, validation and a dev plan (6 to add). Per the account state at checkpoint time the stage-1 resources exist: the hosted zone `godlonlabs.com.ng`, the ACM certificate request for `petclinic-dev.godlonlabs.com.ng` (status `PENDING_VALIDATION`) and the controller IAM role.
+Dev, verified 2026-11-26:
 
-**Pending (none of these has happened):**
+| Item | Result |
+|------|--------|
+| Delegation | Google and Cloudflare DNS return the four Route 53 nameservers for `godlonlabs.com.ng` |
+| Certificate | `ISSUED`, validation `SUCCESS`, expires 2027-06-11. Terraform state `validated` |
+| Controller | v2.14.1 running (one replica); Ingress reconciled on Kubernetes 1.37 |
+| Load balancer | `petclinic-dev-alb`, internet-facing application type; gateway target healthy on 8080 |
+| Alias record | `petclinic-dev.godlonlabs.com.ng` resolves |
+| HTTP | 301 to HTTPS |
+| HTTPS | 200, certificate verifies |
 
-- Delegation: DomainKing nameservers have not been confirmed as switched to the Route 53 nameservers.
-- Certificate validation: `dns_wait_for_certificate_validation` is still `false`. The certificate is **requested, not issued**.
-- AWS Load Balancer Controller installation (`scripts/install-lb-controller.sh`).
-- Ingress application, which also needs the `api-gateway` Service.
-- The ALB alias record (`alb_name` is empty).
-- HTTPS and HTTP-redirect verification. Application reachability has **not** been verified.
+| TLS | `ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09`: TLS 1.2 and 1.3 accepted, 1.0 and 1.1 rejected ([TLS policy](#tls-policy)) |
+
+**Known limitations (dev):**
+
+- Seven services are deployed. genai-service is pending its OpenAI key, so `/api/genai/*` returns 503.
+- The public demo routes have **no authentication**. Actuator paths (`/actuator`, `/actuator/metrics`, `/actuator/prometheus` and per-service `/api/{service}/actuator` paths) answer from the internet, and the application's write endpoints are routed (not exercised).
+- The controller's backend security group widens the load balancer's outbound access ([security groups](#load-balancer-security-groups)).
+- Prod is not applied.
 
 ## Design decisions
 
@@ -70,12 +82,94 @@ Every step that changes AWS or the cluster needs your approval. Do each plan wit
 
 ## Why no ALB appears without the api-gateway Service
 
-The controller builds the ALB from the Ingress and its backends. The Ingress routes `/` to Service `api-gateway` port 8080 in `petclinic-dev`. That Service does not exist yet because the Helm chart and workloads have not been built.
+In dev the Service and the load balancer now exist. This section applies to a fresh environment.
+
+The controller builds the ALB from the Ingress and its backends. The Ingress routes `/` to Service `api-gateway` port 8080 in `petclinic-dev`. In a fresh environment that Service does not exist until the workloads are applied.
 
 - If the Ingress is applied now, the controller logs an error such as "failed build model" for the missing Service, and **no ALB is created**. The Ingress has no address.
 - The alias record needs an existing ALB (`data.aws_lb`), so `alb_name` must stay empty until then. With it empty, Terraform plans no alias and no lookup.
 - Even with the Service present, the target group stays empty or unhealthy until `api-gateway` pods are Ready and pass `/actuator/health` on 8080. The ALB would answer 503 until then.
-- No placeholder or dummy workload is deployed to force an ALB. HTTPS access, HTTP redirect and the alias are **not verified**.
+- No placeholder or dummy workload is deployed to force an ALB. Verify the alias, HTTP redirect and HTTPS after each environment is built.
+
+## Load balancer security groups
+
+Read from AWS on 2026-11-26. Nothing here was changed by hand.
+
+| Group | Managed by | Inbound | Outbound |
+|-------|-----------|---------|----------|
+| `petclinic-dev-alb-sg` (`sg-0279dd081b8c394f2`) | Terraform (vpc module) | TCP 80 and 443 from `0.0.0.0/0` | To the node group: TCP 30000-32767 and 8080 |
+| `k8s-traffic-petclinicdev-1c34bcde3e` (`sg-09bca4c7b10d997df`), shared backend group | AWS Load Balancer Controller | none | **All protocols to `0.0.0.0/0`** |
+| `petclinic-dev-eks-node-sg` (`sg-0ed9cac09f3c14613`) | Terraform, plus one controller rule | Includes controller rule `sgr-0ced5a34b89737e39`: **TCP 8080 from the backend group** (`elbv2.k8s.aws/targetGroupBinding=shared`) | All |
+
+- **Broader outbound access.** Both groups are attached to the load balancer and their rules combine. The backend group's allow-all egress therefore widens the load balancer's outbound access beyond the two Terraform rules. Its inbound access is unchanged. This is accepted controller behaviour, not edited here.
+- **The 8080 node rule is required.** Targets are pod IPs behind the node security group. Removing the rule by hand risks breaking health checks and traffic, and the controller manages it. Terraform does not remove it: the vpc module uses separate `aws_security_group_rule` resources and no inline `ingress` blocks, so a plan reports it only as a change made outside Terraform. Keep it that way: adding an inline block would make Terraform delete the rule.
+- The NodePort rules are unused with `target-type: ip`.
+- The backend group and node rule are not in Terraform state. Delete the Ingress while the controller runs so it removes them.
+
+Reference: [controller security groups](https://github.com/kubernetes-sigs/aws-load-balancer-controller/blob/v2.14.1/docs/deploy/security_groups.md).
+
+## TLS policy
+
+**Applied and verified in dev on 2026-11-26:** `ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09`, set in `k8s/base/ingress/ingress.yaml`:
+
+```yaml
+alb.ingress.kubernetes.io/ssl-policy: ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09
+```
+
+| Point | Detail |
+|-------|--------|
+| Protocols | TLS 1.2 and 1.3 only (`describe-ssl-policies`, eu-central-1) |
+| TLS 1.2 ciphers | ECDHE with AES-GCM only. Clients that need CBC or RSA key exchange cannot connect. Client usage was not surveyed |
+| TLS 1.3 | AES-GCM and ChaCha20. The policy also offers hybrid post-quantum key exchange; **this was not tested** |
+| Why this one | AWS recommends it in the ALB documentation |
+| Replaced | `ELBSecurityPolicy-2016-08`, the controller default when `ssl-policy` is not set |
+
+### Rollout
+
+The server dry run and `kubectl diff` showed the annotation as the only change. Applied at 17:17:22Z; the controller modified listener 443 and reported `SuccessfullyReconciled` with no errors logged. Security group rules, Deployments, pod restart counts and the port 80 listener were unchanged.
+
+### Protocol tests
+
+Client: OpenSSL 3.5.5 `s_client` with `-cipher 'DEFAULT:@SECLEVEL=0'`, against both load balancer addresses at the time of the test.
+
+| Protocol | Before (`2016-08`) | After |
+|----------|--------------------|-------|
+| TLS 1.0 | accepted | rejected: ClientHello sent, server returned fatal `protocol_version` alert (70) |
+| TLS 1.1 | accepted | rejected: ClientHello sent, server returned fatal `protocol_version` alert (70) |
+| TLS 1.2 | accepted (`ECDHE-RSA-AES128-GCM-SHA256`) | accepted (`ECDHE-RSA-AES128-GCM-SHA256`) |
+| TLS 1.3 | refused | accepted (`TLS_AES_128_GCM_SHA256`) |
+
+The rejections are not a client limitation: the same client completed TLS 1.0 and 1.1 handshakes against the load balancer before the change, and against a temporary local test server afterwards.
+
+### Public checks
+
+Read requests only, 2026-11-26.
+
+| Request | Result |
+|---------|--------|
+| `http://petclinic-dev.godlonlabs.com.ng/` | 301 to HTTPS |
+| `/` over HTTPS | 200, certificate verifies (also 200 with TLS forced to 1.2 and to 1.3) |
+| `/api/customer/owners` | 200, 10 items |
+| `/api/customer/petTypes` | 200, 6 items |
+| `/api/vet/vets` | 200, 6 items |
+| `/api/visit/pets/visits?petId=7,8` | 200, 4 items |
+| `/actuator`, `/actuator/info`, `/actuator/health`, `/actuator/metrics`, `/actuator/prometheus` | 200 (public, no authentication) |
+| `/api/customer/actuator/health` and `/metrics`, `/api/vet/actuator/prometheus`, `/api/visit/actuator` | 200 (public, no authentication) |
+| `/actuator/env`, `/api/customer/actuator/env` | 404 |
+| `/api/genai/actuator/health` | 503 (not deployed) |
+
+### Re-verify or roll back
+
+```bash
+aws elbv2 describe-listeners --region eu-central-1 --load-balancer-arn "$(aws elbv2 describe-load-balancers --region eu-central-1 --names petclinic-dev-alb --query 'LoadBalancers[0].LoadBalancerArn' --output text)" --query 'Listeners[?Port==`443`].SslPolicy' --output text
+openssl s_client -connect petclinic-dev.godlonlabs.com.ng:443 -tls1_1 -cipher 'DEFAULT:@SECLEVEL=0' -msg </dev/null   # expect: fatal protocol_version from the server
+openssl s_client -connect petclinic-dev.godlonlabs.com.ng:443 -tls1_2 </dev/null                                      # must succeed
+openssl s_client -connect petclinic-dev.godlonlabs.com.ng:443 -tls1_3 </dev/null                                      # must succeed
+```
+
+A local "no protocols available" error means the client could not test: it is not a server rejection.
+
+To roll back, with approval, set the annotation to `ELBSecurityPolicy-2016-08` (this re-enables TLS 1.0 and 1.1), review `./scripts/render-ingress.sh | kubectl diff -f -`, then `./scripts/render-ingress.sh | kubectl apply -f -`. References: [ALB security policies](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/describe-ssl-policies.html), [ssl-policy annotation](https://github.com/kubernetes-sigs/aws-load-balancer-controller/blob/v2.14.1/docs/guide/ingress/annotations.md#ssl-policy).
 
 ## Versions
 
@@ -87,7 +181,7 @@ The controller builds the ALB from the Ingress and its backends. The Ingress rou
 
 **Correction:** the AWS guide's example uses `--version 1.14.0`, but chart 1.14.0 has `appVersion: v2.14.0`. The chart that ships controller v2.14.1 is 1.14.1, which is what this repo pins.
 
-**Kubernetes version (checked 2026-11-24):** both `aws eks describe-cluster` (`petclinic-dev`: version `1.37`, platform version `eks.9`, `ACTIVE`) and `kubectl version` (server `v1.37.1-eks-91f89a9`) report 1.37. The v2.14.1 release notes and `docs/deploy/installation.md` state "requires Kubernetes 1.22+". That is a minimum, so 1.37 satisfies it. **No official source found states that v2.14.1 was tested on 1.37**, and the chart has no `kubeVersion` constraint. Compatibility is therefore unconfirmed until the controller runs and reconciles a real Ingress. Newer releases exist (chart 3.6.3 / controller v3.6.3 in the repo index). The AWS guide still documents v2.14.1, so it stays pinned. Moving to 3.x needs a separate review of its release notes and IAM policy.
+**Kubernetes version (checked 2026-11-24):** both `aws eks describe-cluster` (`petclinic-dev`: version `1.37`, platform version `eks.9`, `ACTIVE`) and `kubectl version` (server `v1.37.1-eks-91f89a9`) report 1.37. The v2.14.1 release notes and `docs/deploy/installation.md` state "requires Kubernetes 1.22+". That is a minimum, so 1.37 satisfies it. **No official source found states that v2.14.1 was tested on 1.37**, and the chart has no `kubeVersion` constraint. In dev the controller has since run and reconciled the Ingress (2026-11-26). Newer releases exist (chart 3.6.3 / controller v3.6.3 in the repo index). The AWS guide still documents v2.14.1, so it stays pinned. Moving to 3.x needs a separate review of its release notes and IAM policy.
 
 **Gateway API CRDs:** not required for Ingress-only use. In the v2.14.1 source (`pkg/config/feature_gates.go`) `NLBGatewayAPI` and `ALBGatewayAPI` default to `false`, and `docs/guide/gateway/gateway.md` says the controller does not listen to Gateway API resources by default and lists the upstream Gateway API CRDs as a prerequisite only for enabling those flags. This repo does not enable them. The AWS guide's prerequisite line applies when Gateway API features are used. Controller CRDs (TargetGroupBinding, IngressClassParams, and the chart's own gateway and AGA CRDs) come from the chart itself.
 
@@ -95,4 +189,4 @@ The controller builds the ALB from the Ingress and its backends. The Ingress rou
 
 ## Cleanup and recreating the zone
 
-Destroying the dev zone and creating it again assigns **four new nameservers**. Update DomainKing with the new values, and expect the certificate to stay `PENDING_VALIDATION` until delegation points at the new zone. Certificate validation records live in the zone, so they are recreated with it. Cleanup order: remove the Ingress (so the controller deletes the ALB), then the alias record, then the rest. Destroy commands need explicit approval (CLAUDE.md).
+Destroying the dev zone and creating it again assigns **four new nameservers**. Update DomainKing with the new values, and expect the certificate to stay `PENDING_VALIDATION` until delegation points at the new zone. Certificate validation records live in the zone, so they are recreated with it. Cleanup order: remove the alias record first (set `alb_name = ""`, plan, apply), because the `data.aws_lb` lookup fails once the load balancer is gone. Then remove the Ingress while the controller runs (so it deletes the load balancer, backend group and node rule), then the rest. Destroy commands need explicit approval (CLAUDE.md).

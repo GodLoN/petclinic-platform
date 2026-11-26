@@ -60,3 +60,6 @@ package-lock.json
 *.bak
 *.log
 tmp/
+
+# Rendered Kubernetes manifests (scripts/render-k8s.sh)
+k8s/.rendered/

@@ -78,8 +78,8 @@ docs/                                # Architecture docs, runbooks, ADRs
 | Region | eu-central-1 | eu-central-1 |
 | K8s namespace | petclinic-dev | petclinic-prod |
 | State key | petclinic/dev/terraform.tfstate | petclinic/prod/terraform.tfstate |
-| RDS instance | db.t4g.micro, single-AZ (free tier) | db.t4g.micro, single-AZ (free tier) |
-| EKS nodes | 2x t4g.small ARM (Graviton free trial) | 2x t4g.small ARM (Graviton free trial) |
+| RDS instance | db.t4g.micro, single-AZ (free-tier eligibility unverified) | db.t4g.micro, single-AZ (free-tier eligibility unverified) |
+| EKS nodes | 3x t4g.small ARM (free-trial eligibility unverified) | 2x t4g.small ARM (free-trial eligibility unverified) |
 | Deploy mode | ArgoCD auto-sync | ArgoCD manual sync |
 | Replicas | 1 per service | 2+ per service, HPA |
 

@@ -1,0 +1,23 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - serviceaccount.yaml
+  - service.yaml
+  - deployment.yaml
+configMapGenerator:
+  # The generated name carries a content hash, so a changed value rolls the Deployment.
+  - name: config-server-config
+    options:
+      labels:
+        app.kubernetes.io/name: config-server
+        app.kubernetes.io/part-of: petclinic
+        app.kubernetes.io/managed-by: kubectl
+        app.kubernetes.io/component: infrastructure
+    literals:
+      - 'SPRING_CLOUD_CONFIG_SERVER_GIT_URI=https://github.com/spring-petclinic/spring-petclinic-microservices-config'
+      # Pinned commit of the config repository (main on 2026-11-25).
+      - 'SPRING_CLOUD_CONFIG_SERVER_GIT_DEFAULTLABEL=323993ce2519c6d02df63e08bf4458d123d3b611'
+      - 'SPRING_CLOUD_CONFIG_SERVER_GIT_CLONEONSTART=true'
+      # Negative: never fetch after the clone. The pinned commit cannot change.
+      - 'SPRING_CLOUD_CONFIG_SERVER_GIT_REFRESHRATE=-1'
+      - 'HOME=/tmp'

@@ -1,8 +1,8 @@
 # RDS module
 
-**Last Updated:** 2026-11-25
+**Last Updated:** 2026-11-26
 
-**Purpose:** Provision the MySQL 8.4 instance that hosts the shared `petclinic` database for the customers, vets and visits services, plus the Secrets Manager secret that holds its master credentials. Tickets: PETPLAT-22, 23, 24, 25, 27. PETPLAT-26 (deploy and verify) is partly complete: manual dev verification passed (see [Verification](#verification-dev-manual-petplat-26)). ESO synchronizes the credentials to a Kubernetes Secret in dev. Application and Connector/J connectivity and application-pod consumption of that Secret are still pending.
+**Purpose:** Provision the MySQL 8.4 instance that hosts the shared `petclinic` database for the customers, vets and visits services, plus the Secrets Manager secret that holds its master credentials. Tickets: PETPLAT-22, 23, 24, 25, 27. PETPLAT-26 (deploy and verify) is partly complete: manual dev verification passed (see [Verification](#verification-dev-manual-petplat-26)). ESO synchronizes the credentials to a Kubernetes Secret in dev. The dev database services consume that Secret and read over verified TLS (2026-11-26). Application writes and prod are still pending.
 
 ## Table of Contents
 
@@ -213,7 +213,7 @@ Every service runs the `CREATE DATABASE` statement. The master user has the priv
 | vets | 6 vets, 3 specialties, 5 vet-specialty links |
 | visits | 4 visits (pet IDs 7 and 8) |
 
-Decision for PETPLAT-24: use Spring auto-init, because `ddl-auto` is `none` and the SQL files are the schema source. The SQL itself has been run manually and produced the expected tables and row counts. Auto-init from the services is proposed, not verified.
+Decision for PETPLAT-24: use Spring auto-init, because `ddl-auto` is `none` and the SQL files are the schema source. The SQL itself has been run manually and produced the expected tables and row counts. The dev manifests do not use it: `SPRING_SQL_INIT_MODE=never` preserves the existing data (see [Still pending](#verification-dev-manual-petplat-26)).
 
 ## JDBC connection
 
@@ -223,7 +223,7 @@ jdbc:mysql://{rds-endpoint}:3306/petclinic
 
 Get the endpoint with `terraform -chdir=terraform/environments/dev output -raw rds_endpoint`. Password in a JDBC URL: the generated password contains `% & + # = ?`. Any password placed inside a URL must be URL-encoded, or prefer the separate `user`/`password` properties (as Spring does with `SPRING_DATASOURCE_*`). Never paste the raw value into a URL.
 
-Connector/J options: the sibling uses `allowPublicKeyRetrieval=true&useSSL=false`. RDS supports TLS. Use `useSSL=true` with the RDS CA bundle when the TLS-verification step is added (planned).
+Connector/J options: the sibling uses `allowPublicKeyRetrieval=true&useSSL=false`. RDS supports TLS. The dev manifests use `sslMode=VERIFY_IDENTITY` with the RDS CA bundle in a PKCS12 truststore and `fallbackToSystemTrustStore=false` (`docs/kubernetes-deployment.md`).
 
 ## Verification (dev, manual, PETPLAT-26)
 
@@ -243,24 +243,23 @@ Manual verification in dev. These checks were done by hand and are recorded here
 
 **Still pending:**
 
-- Application and Connector/J connectivity: no service has connected to the database. Compatibility of Connector/J 9.5.0 with MySQL 8.4.11 is untested.
-- Application-pod consumption of the `petclinic-db-credentials` Kubernetes Secret ([next section](#secret-delivery-to-pods)).
-- Spring SQL auto-init by the services, and the visits-after-customers ordering.
-- TLS settings in the services' JDBC URL (`useSSL=true` with the RDS CA bundle).
-- Cleanup of the `mysql-debug` pod is **not confirmed**. Check that it is gone (`kubectl get pod mysql-debug`) and delete it if not. Do not leave it running with a password in its environment or shell history.
+- Application writes: none have been run. Reads through customers, vets and visits work with Connector/J 9.5.0 against MySQL 8.4.11 over `VERIFY_IDENTITY` TLS (2026-11-26).
+- Spring SQL auto-init: disabled in the dev manifests (`SPRING_SQL_INIT_MODE=never`) to preserve the existing data. This departs from the PETPLAT-24 auto-init decision.
 - Prod has not been deployed or verified.
+
+No `mysql-debug` pod exists in the dev cluster (checked 2026-11-26).
 
 Do not treat PETPLAT-24 or PETPLAT-26 as complete until the pending items have run.
 
 ## Secret delivery to pods
 
-Dev status (2026-11-25): ESO is installed, the store is `Valid`, the ExternalSecret is `SecretSynced`, and `scripts/verify-db-secret.sh --env dev` reports MATCH for `username` and `password`. No application pod consumes the Secret yet. Prod is not deployed.
+Dev status (2026-11-25): ESO is installed, the store is `Valid`, the ExternalSecret is `SecretSynced`, and `scripts/verify-db-secret.sh --env dev` reports MATCH for `username` and `password`. The customers, visits and vets pods consume the Secret (2026-11-26). Prod is not deployed.
 
 - External Secrets Operator (ESO) with IRSA reads `petclinic/{env}/rds-credentials` and creates the Kubernetes Secret `petclinic-db-credentials` (keys `username`, `password`) in the `petclinic-{env}` namespace. The assignment name replaces the spec's `rds-credentials`. Manifest: `k8s/base/external-secrets/rds-credentials.yaml`. Design and scoping: `terraform/modules/secrets/README.md`.
-- Planned: services take `SPRING_DATASOURCE_*` from that Kubernetes secret. Nothing secret goes in Helm values or ConfigMaps.
-- The ESO IRSA role (`modules/eso`) reads only this environment's exact secret ARNs (this secret and the OpenAI container). Pods will read the Kubernetes Secret with `secretKeyRef`. Env vars refresh only on pod restart (`docs/secret-rotation.md`).
+- Services take `SPRING_DATASOURCE_USERNAME` and `SPRING_DATASOURCE_PASSWORD` from that Kubernetes Secret. Nothing secret goes in Helm values or ConfigMaps.
+- The ESO IRSA role (`modules/eso`) reads only this environment's exact secret ARNs (this secret and the OpenAI container). Pods read the Kubernetes Secret with `secretKeyRef`. Env vars refresh only on pod restart (`docs/secret-rotation.md`).
 
-Delivery is proven only as far as the Kubernetes Secret.
+In dev, delivery is verified through to application database reads.
 
 ## Open concerns
 

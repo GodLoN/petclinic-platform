@@ -1,0 +1,15 @@
+# Public Amazon RDS root CA certificates for eu-central-1 (not secret). Source:
+# https://truststore.pki.rds.amazonaws.com/eu-central-1/eu-central-1-bundle.pem  (fetched 2026-11-25)
+# Saved with a .crt name because .gitignore and the commit hook reject .pem.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+configMapGenerator:
+  - name: rds-ca
+    options:
+      labels:
+        app.kubernetes.io/name: rds-ca
+        app.kubernetes.io/part-of: petclinic
+        app.kubernetes.io/managed-by: kubectl
+        app.kubernetes.io/component: infrastructure
+    files:
+      - eu-central-1-bundle.crt

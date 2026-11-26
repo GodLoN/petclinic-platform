@@ -1,0 +1,74 @@
+# PROD IS RENDER-ONLY. Image tags and the RDS host are deliberate .invalid placeholders.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: petclinic-prod
+# Fail closed: this label value is invalid on purpose, so the API server rejects a direct apply of the
+# source overlay. Prod has no renderer yet.
+labels:
+  - pairs:
+      petclinic.io/rendered: NOT RENDERED.invalid
+resources:
+  - ../../base
+  - ../../base/genai-service
+  - hpa.yaml
+  - pdb.yaml
+replicas:
+  - name: config-server
+    count: 2
+  # Kept at 1: the config repository runs Eureka standalone (no peer replication), so two replicas would be
+  # two separate registries, not a highly available one.
+  - name: discovery-server
+    count: 1
+  - name: admin-server
+    count: 1
+patches:
+  # replicas is owned by the HorizontalPodAutoscaler
+  - target: {kind: Deployment, name: api-gateway}
+    patch: |-
+      - op: remove
+        path: /spec/replicas
+  # replicas is owned by the HorizontalPodAutoscaler
+  - target: {kind: Deployment, name: customers-service}
+    patch: |-
+      - op: remove
+        path: /spec/replicas
+  # replicas is owned by the HorizontalPodAutoscaler
+  - target: {kind: Deployment, name: visits-service}
+    patch: |-
+      - op: remove
+        path: /spec/replicas
+  # replicas is owned by the HorizontalPodAutoscaler
+  - target: {kind: Deployment, name: vets-service}
+    patch: |-
+      - op: remove
+        path: /spec/replicas
+  # replicas is owned by the HorizontalPodAutoscaler
+  - target: {kind: Deployment, name: genai-service}
+    patch: |-
+      - op: remove
+        path: /spec/replicas
+images:
+  - name: petclinic/config-server
+    newName: ECR_REGISTRY.invalid/petclinic-prod/config-server
+    newTag: unreleased.invalid
+  - name: petclinic/discovery-server
+    newName: ECR_REGISTRY.invalid/petclinic-prod/discovery-server
+    newTag: unreleased.invalid
+  - name: petclinic/api-gateway
+    newName: ECR_REGISTRY.invalid/petclinic-prod/api-gateway
+    newTag: unreleased.invalid
+  - name: petclinic/customers-service
+    newName: ECR_REGISTRY.invalid/petclinic-prod/customers-service
+    newTag: unreleased.invalid
+  - name: petclinic/visits-service
+    newName: ECR_REGISTRY.invalid/petclinic-prod/visits-service
+    newTag: unreleased.invalid
+  - name: petclinic/vets-service
+    newName: ECR_REGISTRY.invalid/petclinic-prod/vets-service
+    newTag: unreleased.invalid
+  - name: petclinic/genai-service
+    newName: ECR_REGISTRY.invalid/petclinic-prod/genai-service
+    newTag: unreleased.invalid
+  - name: petclinic/admin-server
+    newName: ECR_REGISTRY.invalid/petclinic-prod/admin-server
+    newTag: unreleased.invalid

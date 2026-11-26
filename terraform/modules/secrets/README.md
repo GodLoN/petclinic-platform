@@ -1,6 +1,6 @@
 # Secret delivery: secrets and eso modules, ESO, ExternalSecrets
 
-**Last Updated:** 2026-11-25
+**Last Updated:** 2026-11-26
 
 **Purpose:** Design, pinned versions, scoping and deployment sequence for delivering Secrets Manager secrets to pods (PETPLAT-33 to 37). Operational procedures: `docs/secret-rotation.md`.
 
@@ -24,10 +24,10 @@ Dev status as of 2026-11-25:
 | `ExternalSecret/petclinic-db-credentials` | `SecretSynced`, Ready |
 | `scripts/verify-db-secret.sh --env dev` | `username` MATCH, `password` MATCH |
 | OpenAI synchronization (PETPLAT-36) | **Pending**: no key value has been entered, and the ExternalSecret is not applied |
-| Application-pod consumption | **Pending**: no service is deployed, so no pod has read `petclinic-db-credentials` |
+| Application-pod consumption | Dev: customers, visits and vets use `petclinic-db-credentials` and answer database reads (2026-11-26) |
 | Prod | **Pending**: nothing applied or deployed |
 
-Section 7 DNS delegation, certificate validation and HTTPS are also still pending (`terraform/modules/dns/README.md`).
+Dev DNS, certificate, ingress and HTTPS are verified (`terraform/modules/dns/README.md`).
 
 ## Design decisions
 
@@ -71,7 +71,7 @@ Checked 2026-11-25 against the upstream repository, release assets and the conta
 
 ## Staged deployment sequence
 
-Steps 1 to 5 are complete in dev. Step 6 is pending. Every step needs your approval, including repeats and prod. Section 7 stage 2 items (delegation, certificate validation, controller, ingress) are separate and still pending.
+Steps 1 to 5 are complete in dev. Step 6 is pending. Every step needs your approval, including repeats and prod. Section 7 dev items (delegation, certificate validation, controller, ingress) are complete.
 
 1. Plan dev with a saved plan. Expect only additions: the OpenAI secret container, the ESO policy, role and attachment. No changes to the RDS secret, RDS, VPC, EKS, ECR or Route 53.
 2. Apply dev. The OpenAI secret now exists, empty.

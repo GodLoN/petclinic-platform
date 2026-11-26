@@ -1,0 +1,13 @@
+# One replica, no surge: the two-node dev cluster has no spare capacity for a second copy.
+# A rollout therefore has a short outage of that service.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: not-used
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1

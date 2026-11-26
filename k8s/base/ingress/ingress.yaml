@@ -7,9 +7,9 @@
 #   REPLACE_WITH_ALB_SECURITY_GROUP_ID      <- alb_sg_id (the vpc module's petclinic-dev-alb-sg)
 #
 # Prerequisites: AWS Load Balancer Controller running, namespace petclinic-dev, and a Service named
-# api-gateway on port 8080 in that namespace. The Service does not exist yet (the Helm chart is not
-# built). Without it the controller cannot build the ALB model, so no ALB is created. See
-# terraform/modules/dns/README.md.
+# api-gateway on port 8080 in that namespace (k8s/base/api-gateway, deployed with the Kustomize
+# workflow in docs/kubernetes-deployment.md). Without the Service the controller cannot build the ALB
+# model, so apply the workloads first. See terraform/modules/dns/README.md.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -34,6 +34,7 @@ metadata:
     alb.ingress.kubernetes.io/manage-backend-security-group-rules: "true"
     alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}, {"HTTPS": 443}]'
     alb.ingress.kubernetes.io/ssl-redirect: "443"
+    alb.ingress.kubernetes.io/ssl-policy: ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09
     alb.ingress.kubernetes.io/healthcheck-path: /actuator/health
     alb.ingress.kubernetes.io/healthcheck-port: "8080"
 spec:
