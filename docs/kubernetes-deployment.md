@@ -35,7 +35,7 @@
 |------|--------|
 | Base, overlays, render script | Written. Rendered, client dry run (dev, prod) and server dry run (dev) passed |
 | Deployment to dev | Seven services deployed and 1/1 Ready, 0 restarts (2026-11-26). Live objects matched the rendered directory (`kubectl diff`) before the Helm migration began |
-| Helm migration | All seven deployed services are Helm releases ([Helm guide](helm-guide.md#status)). Latest result: [API Gateway, 2026-11-27](helm-guide.md#api-gateway-adoption-result-2026-11-27) |
+| Helm migration | All seven deployed services are Helm releases ([Helm guide](helm-guide.md#status)). Latest result: [API Gateway revision 2, 2026-11-27](helm-guide.md#api-gateway-revision-2-upgrade-2026-11-27) |
 | genai-service | **Incomplete**: not deployed; needs an OpenAI key |
 | Eight-service readiness (PETPLAT-48) | **Incomplete**: seven of eight deployed. Write tests not run |
 | Prod deployment | **Incomplete**: render only; nothing deployed |

@@ -15,9 +15,11 @@
 7. [Migration rules](#migration-rules)
 8. [Procedure: Admin Server rehearsal](#procedure-admin-server-rehearsal)
 9. [Procedure: Admin Server adoption](#procedure-admin-server-adoption)
-10. [Procedure: recover from a failed initial adoption](#procedure-recover-from-a-failed-initial-adoption)
-11. [Later work](#later-work)
-12. [ArgoCD integration](#argocd-integration)
+10. [Procedure: adopt a database service](#procedure-adopt-a-database-service)
+11. [API Gateway revision 2 upgrade (2026-11-27)](#api-gateway-revision-2-upgrade-2026-11-27)
+12. [Procedure: recover from a failed initial adoption](#procedure-recover-from-a-failed-initial-adoption)
+13. [Later work](#later-work)
+14. [ArgoCD integration](#argocd-integration)
 
 ## Status
 
@@ -31,7 +33,8 @@
 | customers-service in dev | **Migrated** 2026-11-27, release revision 1 ([result](#customers-adoption-result-2026-11-27)). Acceptance pending |
 | discovery-server in dev | **Migrated** 2026-11-27, release revision 1. The run's rollout command failed on local connectivity; later checks passed; outage measurement incomplete ([result](#discovery-adoption-result-2026-11-27)). Acceptance pending |
 | config-server in dev | **Migrated and accepted** 2026-11-27, release revision 1. The configuration comparison gate failed as written; only clone directory names differed. Outage not measured ([result](#config-server-adoption-result-2026-11-27)) |
-| api-gateway in dev | **Migrated and accepted** 2026-11-27, release revision 1. Checks passed; public outage bounded, not measured exactly ([result](#api-gateway-adoption-result-2026-11-27)) |
+| api-gateway in dev | **Migrated and accepted** 2026-11-27 as revision 1 ([adoption](#api-gateway-adoption-result-2026-11-27)). **Upgraded to revision 2** 2026-11-27 with the scrape annotation, commit `a975214` ([upgrade](#api-gateway-revision-2-upgrade-2026-11-27)). Rollback **not tested** |
+| Services in dev | **Seven deployed**, all Helm releases: api-gateway at revision 2, the other six at revision 1. genai-service, the eighth, is pending |
 | Failed-adoption recovery, return to Kustomize | **Not tested**. Behaviour notes come from the Helm v3.22.1 source |
 | genai-service | Renders. **Deployment pending** its real OpenAI secret |
 | Prod | **Render only**, with local fixtures |
@@ -160,7 +163,7 @@ helm template admin-server helm/petclinic-service -n petclinic-dev \
 | Pod annotations | `podAnnotations` in `helm-values/{service}.yaml`: valid annotation names with string values (quote `"true"` and numbers); `checksum/config` is reserved. Restarts the pod |
 | Add a service | New service file; image (and exceptions) under `perService`; ECR repository; the service lists in `scripts/helm-validate/validate.py`; an ArgoCD Application once E-17 exists |
 
-Then run the validation script. Its baseline comparison and "only `checksum/config`" check protect the migration. They fail on any intended change, so update or retire them in the same change.
+Then run the validation script. Its comparison with the Kustomize reference protects the migration: apart from differences D1 to D5 it fails on any change, including an intended one, so update or retire it in the same change. Annotations declared in a service file's `podAnnotations` are accepted (D5). A separate check requires `prometheus.io/scrape` on api-gateway and on no other service.
 
 Upgrade an already migrated release (needs approval):
 
@@ -638,7 +641,7 @@ A future comparison must normalise the clone directory.
 
 ### API Gateway adoption result (2026-11-27)
 
-Times are UTC. Every scripted check passed; the script exited 0. **Migration accepted 2026-11-27.**
+Times are UTC. Every scripted check passed; the script exited 0. **Migration accepted 2026-11-27.** Revision 1, recorded here, was later superseded by [revision 2](#api-gateway-revision-2-upgrade-2026-11-27).
 
 | Check | Result |
 |-------|--------|
@@ -689,6 +692,58 @@ The 53 `WARN` lines in the log saved at 18:56. The count was still 53 at about 1
 | 21 | `ObservationThreadLocalAccessor`, "no current scope in thread local" | Same period | As above. Optional follow-up in the application dependencies, which are outside this repository |
 | 3 | `RoundRobinLoadBalancer`, no instance for `genai-service` | One per verification round requesting `/api/genai/chatclient` | Expected until genai is deployed |
 | 2 | Zipkin span reporter, `ConnectException` | 2 spans dropped at startup. No Zipkin server is deployed. The reporter logs later failures at a lower level, so tracing is likely still failing quietly | Expected. Deploy a collector or disable export when tracing is decided |
+
+## API Gateway revision 2 upgrade (2026-11-27)
+
+Times are UTC. The first upgrade of a dev release since adoption. It deployed the `podAnnotations` feature from commit `a975214` (`feat(helm): support optional pod annotations`), which adds `prometheus.io/scrape: "true"` to api-gateway. Every scripted check passed; the script exited 0.
+
+| Revision | Updated | Status | Chart | Description |
+|----------|---------|--------|-------|-------------|
+| 1 | 18:52:20 | `superseded` | `petclinic-service-0.1.0` | Install complete |
+| 2 | 20:05:20 | `deployed` | `petclinic-service-0.1.0` | add prometheus.io/scrape pod annotation (commit a975214) |
+
+The chart version did not change, so the history does not tell the two charts apart by version. The revision 2 description records the commit.
+
+| Check | Result |
+|-------|--------|
+| Preflight | Chart, values and scripts equal to `a975214`; validation 161 of 161; values equal to revision 1 plus `podAnnotations`; the annotation was the only rendered change; Helm server dry run passed; server-side diff added only the annotation, leaving aside the generation number and the retained render label |
+| Capacity gate | Only `ip-10-0-2-107` left eligible. Remaining after the replacement (estimate 377Mi): 618Mi before cordon, 616Mi after; gate 450Mi; 9 of 11 pods with the replacement |
+| Cordon | Approved for `ip-10-0-2-114` and `ip-10-0-1-167`, both initially schedulable; cordons verified 20:03:22 and 20:04:37. No drain |
+| Nodes restored | Both **verified schedulable** 20:06:19 and 20:06:26; all three nodes again by 20:08:20 |
+| Helm | 20:05:16 to 20:05:23, returned 0. Committed values files plus `image.registry`. No `--force`, `--atomic` or `--reuse-values` |
+| Rollout | **Successful.** Pod `api-gateway-7fcdbc88b7-d7l9t` on `ip-10-0-2-107`, created 20:05:22, Ready 20:06:04, 0 restarts, both init containers exited 0. Three startup probe "connection refused" warnings |
+| Annotation | `prometheus.io/scrape: "true"` **verified** on the Deployment pod template (`spec.template.metadata.annotations`) and on the running pod |
+| ALB target | `10.0.2.171:8080` **healthy** and the single ready Service endpoint, first observed 20:06:33. Old IP `10.0.2.27` was `draining` |
+| Public reads | **Unchanged** for three consecutive rounds (20:06:36 to 20:07:01) against a baseline taken earlier in the same run: homepage, owners, owner 6, pet types, vets, visits, owner aggregate and `/actuator/health` 200; GenAI 503 as before |
+| Unchanged | `checksum/config`; object UIDs, ClusterIP, selectors; image, resources (128m/256Mi requests, 500m/512Mi limits), probes, waits, security context, pod labels, strategy; Service, ServiceAccount and ConfigMaps |
+| Routing unchanged | Ingress and TargetGroupBinding; load balancer, listeners, rules, TLS policy, certificate (`ISSUED`), target group settings and attributes |
+| Customers | **No scrape annotation** on its Deployment pod template, running pod or release manifest |
+| Other workloads | **The other six releases unchanged** at revision 1; their pods unchanged and Ready |
+| Eureka | Five clients `UP`; the Gateway entry is the new pod; the other four unchanged |
+| Revision 1 | Saved values, manifest and hooks unchanged after the upgrade |
+| Logs | 163 lines, no `ERROR`; 53 `WARN`, not reviewed for this revision |
+| Retained | `petclinic.io/rendered` label on the ServiceAccount, Service, Deployment and old ConfigMap |
+
+**Public outage: upper bound of 52 to 54 seconds per route.** This is not a measured duration. Samples were sequential, from one workstation, with the ALB's HTTP redirect as control.
+
+| Route | Last success before | Next success after | Enclosing window (upper bound) |
+|-------|---------------------|--------------------|--------------------------------|
+| `/` | 20:05:14.5 | 20:06:06.9 | 52s |
+| `/api/customer/owners` | 20:05:15.3 | 20:06:08.8 | 53s |
+| `/api/vet/vets` | 20:05:15.4 | 20:06:09.5 | 54s |
+| `/api/visit/pets/visits?petId=7,8` | 20:05:15.9 | 20:06:10.1 | 54s |
+
+- **What the bound assumes:** one continuous outage per route inside its window. The time without service may have been shorter.
+- **HTTP failures observed:** 31 responses of 503 with `Server: awselb/2.0`, from 20:05:28.9 to 20:06:05.1, across all four routes.
+- **Inconclusive:** one request to `/` got no response (20:05:28.5).
+- **Largest sampling gaps:** about 14s per route between the last success and the first failed sample, spanning the Helm command, then about 12s more (between about 20:05:29 and 20:05:41).
+- The control had no failures.
+
+**Still open:**
+
+- **Prometheus is not deployed**, so nothing scrapes the annotation. No port or path annotations are set.
+- **Gateway rollback is not tested.** `helm rollback api-gateway 1` would create revision 3 and restart the pod, with another public outage. It needs approval and a fresh capacity check.
+- genai-service is not deployed.
 
 ## Procedure: recover from a failed initial adoption
 
@@ -751,7 +806,7 @@ Check that every name is `secret/sh.helm.release.v1.admin-server.v{N}`. After a 
 
 | Item | State |
 |------|-------|
-| Stage 2: `podAnnotations` (default `{}`), merged into the pod `annotations` block beside `checksum/config`; `prometheus.io/scrape: "true"` in `helm-values/api-gateway.yaml`, so it applies to dev and prod | **Implemented in the chart and values, not deployed.** Upgrading api-gateway restarts its pod (public outage). No Prometheus is deployed, so nothing scrapes yet |
+| Prometheus scraping of api-gateway | `podAnnotations` is implemented and **deployed to dev** in api-gateway revision 2 (commit `a975214`, [result](#api-gateway-revision-2-upgrade-2026-11-27)). The annotation is in `helm-values/api-gateway.yaml`, so prod renders it too; prod is not deployed. **Prometheus is not deployed**, so nothing scrapes yet. Gateway rollback is not tested |
 | genai-service | Enter the OpenAI key (`docs/secret-rotation.md`), apply the optional ExternalSecret, confirm it is Ready, check capacity, then render and install. Eight-release verification stays pending until then |
 | Prod | Needs released images, a registry and database host, prod ExternalSecrets, Metrics Server and capacity |
 
