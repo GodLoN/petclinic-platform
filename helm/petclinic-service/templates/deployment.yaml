@@ -1,0 +1,127 @@
+{{- if .Values.serviceName }}
+{{- $name := include "petclinic.name" . }}
+{{- $effective := include "petclinic.effective" . | fromJson }}
+{{- $image := include "petclinic.image" . }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "petclinic.labels" . | nindent 4 }}
+spec:
+  {{- if not $effective.autoscaling.enabled }}
+  replicas: {{ $effective.replicaCount }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "petclinic.selectorLabels" . | nindent 6 }}
+  {{- with .Values.strategy }}
+  strategy:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  template:
+    metadata:
+      labels:
+        {{- include "petclinic.labels" . | nindent 8 }}
+      annotations:
+        checksum/config: {{ include "petclinic.configData" . | sha256sum }}
+    spec:
+      serviceAccountName: {{ $name }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      {{- if or .Values.waitFor .Values.database.enabled }}
+      initContainers:
+        {{- range $dependency := .Values.waitFor }}
+        {{- $target := required (printf "waitFor: unknown dependency %q" $dependency) (get $.Values.dependencies $dependency) }}
+        - name: wait-for-{{ $dependency }}
+          image: {{ $.Values.waitImage }}
+          command: ["sh", "-c", "until wget -q -T 5 -O /dev/null {{ $target.url }}; do echo waiting for {{ $dependency }}; sleep 5; done"]
+          resources:
+            {{- toYaml $.Values.waitResources | nindent 12 }}
+          securityContext:
+            {{- toYaml $.Values.containerSecurityContext | nindent 12 }}
+        {{- end }}
+        {{- if .Values.database.enabled }}
+        - name: build-rds-truststore
+          image: {{ $image }}
+          command: ["sh", "-c"]
+          args:
+            - |
+              set -eu
+              rm -rf /tmp/rds-ca && mkdir -p /tmp/rds-ca
+              awk '/-----BEGIN CERTIFICATE-----/ { n++ } n { print > ("/tmp/rds-ca/ca-" n ".crt") }' /etc/rds-ca/{{ .Values.rdsCa.bundleFile }}
+              rm -f /etc/rds-tls/truststore.p12
+              for cert in /tmp/rds-ca/ca-*.crt; do
+                # The password protects public CA certificates only.
+                keytool -importcert -noprompt -alias "$(basename "$cert" .crt)" -file "$cert" \
+                  -keystore /etc/rds-tls/truststore.p12 -storetype PKCS12 -storepass changeit
+              done
+              keytool -list -keystore /etc/rds-tls/truststore.p12 -storetype PKCS12 -storepass changeit
+          volumeMounts:
+            - name: rds-ca
+              mountPath: /etc/rds-ca
+              readOnly: true
+            - name: rds-tls
+              mountPath: /etc/rds-tls
+          resources:
+            {{- toYaml .Values.truststoreResources | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+        {{- end }}
+      {{- end }}
+      containers:
+        - name: {{ $name }}
+          image: {{ $image }}
+          {{- with .Values.image.pullPolicy }}
+          imagePullPolicy: {{ . }}
+          {{- end }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.service.port }}
+          envFrom:
+            - configMapRef:
+                name: {{ include "petclinic.configName" . }}
+          env:
+            - name: SPRING_PROFILES_ACTIVE
+              value: {{ .Values.springProfiles | quote }}
+            {{- with .Values.env }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+            {{- range .Values.secrets }}
+            - name: {{ .name }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .secretName }}
+                  key: {{ .key }}
+                  {{- if hasKey . "optional" }}
+                  optional: {{ .optional }}
+                  {{- end }}
+            {{- end }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          startupProbe:
+            {{- include "petclinic.probe" .Values.probes.startup | nindent 12 }}
+          readinessProbe:
+            {{- include "petclinic.probe" .Values.probes.readiness | nindent 12 }}
+          livenessProbe:
+            {{- include "petclinic.probe" .Values.probes.liveness | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          {{- if .Values.database.enabled }}
+          volumeMounts:
+            - name: rds-tls
+              mountPath: /etc/rds-tls
+              readOnly: true
+          {{- end }}
+      {{- if .Values.database.enabled }}
+      volumes:
+        - name: rds-ca
+          configMap:
+            name: {{ required "rdsCa.configMapName is required for database services" .Values.rdsCa.configMapName }}
+        - name: rds-tls
+          emptyDir: {}
+      {{- end }}
+{{- end }}

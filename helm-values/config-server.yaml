@@ -1,0 +1,26 @@
+# config-server. Environment-neutral: no registry, image digest or tag, replicas, or database host.
+serviceName: config-server
+component: infrastructure
+image:
+  name: config-server
+service:
+  port: 8888
+springProfiles: "docker"
+config:
+  SPRING_CLOUD_CONFIG_SERVER_GIT_URI: https://github.com/spring-petclinic/spring-petclinic-microservices-config
+  # Pinned commit of the config repository (main on 2026-11-25).
+  SPRING_CLOUD_CONFIG_SERVER_GIT_DEFAULTLABEL: "323993ce2519c6d02df63e08bf4458d123d3b611"
+  SPRING_CLOUD_CONFIG_SERVER_GIT_CLONEONSTART: "true"
+  # Negative: never fetch after the clone. The pinned commit cannot change.
+  SPRING_CLOUD_CONFIG_SERVER_GIT_REFRESHRATE: "-1"
+  HOME: /tmp
+# This image has no Spring Boot Actuator. TCP shows the process is serving; readiness asks the config
+# API for the pinned commit.
+probes:
+  startup:
+    type: tcp
+  readiness:
+    path: /application/default
+    timeoutSeconds: 10
+  liveness:
+    type: tcp

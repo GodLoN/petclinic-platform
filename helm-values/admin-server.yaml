@@ -1,0 +1,15 @@
+# admin-server. Environment-neutral: no registry, image digest or tag, replicas, or database host.
+serviceName: admin-server
+component: infrastructure
+image:
+  name: admin-server
+service:
+  port: 9090
+springProfiles: "docker"
+waitFor:
+  - config-server
+  - discovery-server
+config:
+  CONFIG_SERVER_URL: http://config-server:8888
+  # Overrides the config repository, which exposes every actuator endpoint.
+  MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: health,info,metrics,prometheus

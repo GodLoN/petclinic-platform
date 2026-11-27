@@ -1,0 +1,5 @@
+# LOCAL FIXTURE, used only when the preserved dev baseline is not available. Not real values.
+image:
+  registry: ECR_REGISTRY.invalid
+database:
+  host: petclinic-dev-mysql.RDS_ENDPOINT.invalid

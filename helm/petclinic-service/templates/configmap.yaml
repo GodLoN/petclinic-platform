@@ -1,0 +1,12 @@
+{{- if .Values.serviceName }}
+# Stable name. The Deployment carries a checksum of the data, so a change rolls the pods.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "petclinic.configName" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "petclinic.labels" . | nindent 4 }}
+data:
+  {{- include "petclinic.configData" . | trim | nindent 2 }}
+{{- end }}

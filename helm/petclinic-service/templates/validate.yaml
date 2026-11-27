@@ -1,0 +1,5 @@
+{{/*
+Renders nothing. Makes "helm template" and "helm install" fail without a service file, while a bare
+"helm lint helm/petclinic-service/" still passes (the resource templates are skipped).
+*/}}
+{{- $_ := required "serviceName is required (helm-values/{service}.yaml)" .Values.serviceName -}}

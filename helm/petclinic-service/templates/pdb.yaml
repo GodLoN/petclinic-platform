@@ -1,0 +1,17 @@
+{{- if .Values.serviceName }}
+{{- $effective := include "petclinic.effective" . | fromJson }}
+{{- if $effective.podDisruptionBudget.enabled }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "petclinic.name" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "petclinic.labels" . | nindent 4 }}
+spec:
+  minAvailable: {{ $effective.podDisruptionBudget.minAvailable }}
+  selector:
+    matchLabels:
+      {{- include "petclinic.selectorLabels" . | nindent 6 }}
+{{- end }}
+{{- end }}

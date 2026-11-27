@@ -1,0 +1,49 @@
+# Prod. RENDER ONLY: no registry, database host or image is committed, so a render without local
+# fixtures fails. Add released images under perService.{service}.image before any deployment.
+environment: prod
+replicaCount: 2
+autoscaling:
+  enabled: false
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 1
+rdsCa:
+  configMapName: rds-ca-9779bd495h
+perService:
+  # config-server uses the defaults above: 2 replicas, PDB.
+  discovery-server:
+    # The config repository runs Eureka standalone: two replicas would be two separate registries.
+    replicaCount: 1
+    podDisruptionBudget:
+      enabled: false
+  api-gateway:
+    autoscaling:
+      enabled: true
+      minReplicas: 2
+      maxReplicas: 6
+  customers-service:
+    autoscaling:
+      enabled: true
+      minReplicas: 2
+      maxReplicas: 4
+  visits-service:
+    autoscaling:
+      enabled: true
+      minReplicas: 2
+      maxReplicas: 4
+  vets-service:
+    autoscaling:
+      enabled: true
+      minReplicas: 2
+      maxReplicas: 4
+  genai-service:
+    autoscaling:
+      enabled: true
+      minReplicas: 1
+      maxReplicas: 3
+    podDisruptionBudget:
+      enabled: false
+  admin-server:
+    replicaCount: 1
+    podDisruptionBudget:
+      enabled: false

@@ -1,6 +1,15 @@
 # Kubernetes deployment (Kustomize, Section 9)
 
-**Last Updated:** 2026-11-26
+**Last Updated:** 2026-11-27
+
+> ## WARNING: admin-server is now Helm-managed (dev, 2026-11-26)
+>
+> **Do not run a bulk `kubectl apply -k k8s/.rendered/dev` or `kubectl delete -k k8s/.rendered/dev`.** The old rendered directory still contains admin-server: an apply would overwrite the Helm release's objects, and a delete would remove them along with the other services.
+>
+> - **admin-server:** managed by Helm. Follow the [Helm guide](helm-guide.md).
+> - **The other six deployed services:** still `kubectl`-managed.
+>
+> The bulk commands below are kept as the record of the original deployment. Do not run them against the current dev environment.
 
 **Purpose:** Layout, decisions and commands for the Kustomize manifests of the eight services (PETPLAT-38 to 47). Seven services run in dev. genai-service is excluded until its OpenAI secret exists.
 
@@ -25,7 +34,8 @@
 | Item | Status |
 |------|--------|
 | Base, overlays, render script | Written. Rendered, client dry run (dev, prod) and server dry run (dev) passed |
-| Deployment to dev | Seven services deployed and 1/1 Ready, 0 restarts (2026-11-26). Live objects match the rendered directory (`kubectl diff`) |
+| Deployment to dev | Seven services deployed and 1/1 Ready, 0 restarts (2026-11-26). Live objects matched the rendered directory (`kubectl diff`) before admin-server moved to Helm |
+| Helm migration | admin-server is a Helm release; six services remain `kubectl`-managed ([Helm guide](helm-guide.md#adoption-result-2026-11-26)) |
 | genai-service | **Incomplete**: not deployed; needs an OpenAI key |
 | Eight-service readiness (PETPLAT-48) | **Incomplete**: seven of eight deployed. Write tests not run |
 | Prod deployment | **Incomplete**: render only; nothing deployed |
@@ -181,7 +191,7 @@ The third node adds instance, public IPv4 and disk charges. No cost figure has b
 
 ## The kubectl apply -k workflow
 
-There is one deploy path:
+**Not valid for the whole directory since admin-server moved to Helm: see the warning at the top.** The original Kustomize deploy path was:
 
 ```bash
 ./scripts/render-k8s.sh --env dev
@@ -273,7 +283,7 @@ Continue only if the pod is Ready, has 0 restarts, working set stays well below 
    kubectl -n petclinic-dev get pods
    kubectl get nodes -o custom-columns='NODE:.metadata.name,MEMPRESSURE:.status.conditions[?(@.type=="MemoryPressure")].status'
    ```
-4. The remaining services of the seven (this is the whole reviewed directory):
+4. The remaining services of the seven (this is the whole reviewed directory; **do not run it while admin-server is Helm-managed**):
    ```bash
    kubectl apply -k k8s/.rendered/dev
    kubectl -n petclinic-dev get deployments,pods
@@ -292,7 +302,7 @@ Discovery: port-forward `svc/discovery-server 8761:8761`, then `curl -s -H 'Acce
 
 **Rollback:**
 - A failed update: `kubectl -n petclinic-dev rollout undo deployment/{service}`.
-- Remove the application (leaves namespace, secrets and database): `kubectl delete -k k8s/.rendered/dev`.
+- Remove the application (leaves namespace, secrets and database): `kubectl delete -k k8s/.rendered/dev`. **Do not run it while admin-server is Helm-managed.**
 
 ## Prod (render only)
 

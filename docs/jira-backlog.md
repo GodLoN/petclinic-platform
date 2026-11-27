@@ -2780,6 +2780,8 @@ Create a generic, reusable Helm chart at `helm/petclinic-service/` that can depl
 - [ ] `helm lint helm/petclinic-service/` passes
 - [ ] `helm template` renders valid YAML for each service
 
+> **Implementation note (2026-11-26):** chart written; HPA and PDB conditional; `helm lint` and renders pass locally. Only admin-server is released in dev (2026-11-26). See `docs/helm-guide.md`.
+
 ---
 
 ### PETPLAT-108: Create per-service Helm values files
@@ -2805,6 +2807,8 @@ Create per-service values files at `helm-values/{service}.yaml` for all 8 Petcli
 - [ ] All services: CONFIG_SERVER_URL, readiness/liveness probe paths
 - [ ] `helm template` with each values file renders correct manifests
 
+> **Implementation note (2026-11-26):** eight environment-neutral service files. Image digest or tag lives in the environment file, not the service file; Git URI and pinned commit instead of `GIT_REPO`. genai-service renders but is not deployable until its OpenAI secret exists. See `docs/helm-guide.md`.
+
 ---
 
 ### PETPLAT-109: Create per-environment Helm values files
@@ -2828,6 +2832,8 @@ Create environment-specific values files at `helm-values/dev.yaml` and `helm-val
 - [ ] Prod values include HPA settings (min/max replicas, target CPU)
 - [ ] Values are merged with per-service values when deploying: `helm install -f helm-values/{service}.yaml -f helm-values/{env}.yaml`
 - [ ] `helm template` with combined values files renders correct manifests
+
+> **Implementation note (2026-11-26):** `dev.yaml` and `prod.yaml` with `perService` exceptions. No resource differences between environments. Namespace comes from `-n` and is checked against `environment`. Prod is render only. See `docs/helm-guide.md`.
 
 ---
 
@@ -2853,6 +2859,8 @@ Validate that Helm template rendering produces correct, deployable Kubernetes ma
 - [ ] Rendered output matches expected: correct ports, env vars, secrets, probes, replicas
 - [ ] Script created at `scripts/validate-helm.sh` to automate this validation for all services and environments
 
+> **Implementation note (2026-11-26):** `scripts/validate-helm.sh` checks all 16 combinations. Prod uses local fixtures. The script uses a client dry run only and installs nothing. See `docs/helm-guide.md`.
+
 ---
 
 ### PETPLAT-111: Document Helm chart usage and conventions
@@ -2877,6 +2885,8 @@ Document the Helm chart structure, values file conventions, and how to add a new
 - [ ] How to: change resources, replicas, or environment variables
 - [ ] Values merge order documented: defaults < per-service < per-environment
 - [ ] Integration with ArgoCD documented (E-17)
+
+> **Implementation note (2026-11-26):** `docs/helm-guide.md`, including the migration procedure (run for admin-server) and the untested recovery plan. ArgoCD integration is described as planned (E-17). See `docs/helm-guide.md`.
 
 ---
 

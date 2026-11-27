@@ -1279,6 +1279,8 @@ Provisions the IAM roles, SQS queue, and EventBridge rules needed for Karpenter.
 
 ## Helm Charts
 
+> **Implemented (2026-11-26).** In dev only admin-server is released with Helm; GenAI and prod are pending. [`docs/helm-guide.md`](helm-guide.md) is authoritative where it differs from this section: values merge order and `perService` exceptions, images set per environment, registry and database host supplied at run time, ConfigMap checksum, and typed probes. The blocks below are the original design.
+
 ### Architecture Decision
 
 Helm replaces plain K8s YAML + Kustomize overlays. A **single generic chart** (`helm/petclinic-service/`) is shared by all 8 services. Per-service and per-environment configuration is in `helm-values/`. See [ADR-0007](#adr-index).

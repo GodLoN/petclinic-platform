@@ -1,0 +1,30 @@
+# LOCAL FIXTURE, not real values. For lint and render checks of prod only. Never deploy with this file.
+image:
+  registry: ECR_REGISTRY.invalid
+database:
+  host: petclinic-prod-mysql.RDS_ENDPOINT.invalid
+perService:
+  config-server:
+    image:
+      tag: unreleased.invalid
+  discovery-server:
+    image:
+      tag: unreleased.invalid
+  api-gateway:
+    image:
+      tag: unreleased.invalid
+  customers-service:
+    image:
+      tag: unreleased.invalid
+  visits-service:
+    image:
+      tag: unreleased.invalid
+  vets-service:
+    image:
+      tag: unreleased.invalid
+  genai-service:
+    image:
+      tag: unreleased.invalid
+  admin-server:
+    image:
+      tag: unreleased.invalid

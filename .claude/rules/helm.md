@@ -9,47 +9,63 @@ paths:
 
 ## Chart Structure
 
-Single generic chart shared by all 8 services:
+Single generic chart shared by all 8 services. Full conventions: `docs/helm-guide.md`.
 
 ```
 helm/petclinic-service/
 ├── Chart.yaml              # Chart metadata (name, version, appVersion)
 ├── values.yaml             # Default values (overridden by per-service/env files)
 └── templates/
-    ├── _helpers.tpl         # Template helpers (labels, names, selectors)
+    ├── _helpers.tpl         # Template helpers (labels, names, selectors, guards)
+    ├── validate.yaml        # Fails a render without a service file
     ├── deployment.yaml      # Deployment with probes, resources, init containers
     ├── service.yaml         # ClusterIP service
-    ├── configmap.yaml       # ConfigMap (if needed)
+    ├── serviceaccount.yaml  # ServiceAccount
+    ├── configmap.yaml       # ConfigMap {service}-config
     ├── hpa.yaml             # HPA (conditionally enabled)
+    ├── pdb.yaml             # PDB (conditionally enabled)
     └── NOTES.txt            # Post-install notes
 ```
 
+One release per service, release name = service name. Namespace, RDS CA ConfigMap, ESO resources and ingress are never part of a service release.
+
 ## Values Hierarchy
 
-ArgoCD merges values files in this order (last wins):
+One order (last wins):
 
 1. `helm/petclinic-service/values.yaml` — chart defaults
-2. `helm-values/{service}.yaml` — per-service config (ports, env vars, init containers)
-3. `helm-values/{env}.yaml` — per-environment overrides (replicas, resources, HPA)
+2. `helm-values/{service}.yaml` — per-service config (ports, env vars, dependencies, probes, resources)
+3. `helm-values/{env}.yaml` — per-environment settings; per-service exceptions under `perService.{service}`
+4. `--set-string image.registry=...` and `database.host=...` — supplied at run time
 
 ## Per-Service Values (`helm-values/{service}.yaml`)
 
-Each service file MUST specify:
+Environment-neutral. Each service file specifies:
+- `serviceName`, `component`
 - `service.port` — the service port (8888, 8761, 8080, 8081, 8082, 8083, 8084, 9090)
-- `image.name` — ECR image name only (e.g., `config-server`); registry is set per-environment
-- `env` — extra static environment variables beyond `SPRING_PROFILES_ACTIVE`
-- `secrets` — secret-backed env vars (list of `{name, secretName, key}`)
-- `initContainers` — startup dependency wait containers (config-server, discovery-server)
+- `image.name` — ECR image name only (e.g., `config-server`)
 - `springProfiles` — Spring profiles (e.g., `docker`, `docker,mysql`)
+- `config` — non-secret environment variables (ConfigMap); `env` for extra literal entries
+- `secrets` — secret references (list of `{name, secretName, key, optional?}`)
+- `waitFor` — startup dependencies; `database.enabled` for the database services
+
+Never put a registry, image digest or tag, replica count or database host in a service file.
 
 ## Per-Environment Values (`helm-values/{env}.yaml`)
 
-- `dev.yaml` — 1 replica, no HPA/PDB, ECR registry `petclinic-dev`
-- `prod.yaml` — 2 replicas, ECR registry `petclinic-prod`; HPA/PDB controlled per-service
+- `dev.yaml` — 1 replica, no HPA/PDB, no-surge rollout, dev image digests under `perService`
+- `prod.yaml` — 2 replicas and PDB by default; HPA and exceptions under `perService`. Render only
+- No `resources` or `env` in environment files (lists are replaced, resources must flow from service files)
 
-**ECR registry** is set in the env file (`image.registry`), not per-service:
-- dev: `533267262133.dkr.ecr.eu-central-1.amazonaws.com/petclinic-dev`
-- prod: `533267262133.dkr.ecr.eu-central-1.amazonaws.com/petclinic-prod`
+## Registry and Database Host
+
+**Never commit an AWS account ID, registry host or database host**, in values files, rules or docs. The chart builds the repository as `{registry}/petclinic-{env}/{image.name}`; pass the host at run time:
+
+```bash
+--set-string image.registry="{account}.dkr.ecr.eu-central-1.amazonaws.com"
+```
+
+Take the real value from the live cluster or Terraform output, never from documentation. No credentials belong in values: reference Kubernetes Secrets created by ESO.
 
 ## Template Conventions
 
@@ -63,37 +79,27 @@ Each service file MUST specify:
 
 ## Validation
 
-Before committing any Helm changes, validate with:
+Before committing any Helm changes, run:
 
 ```bash
-# Render templates for a specific service + environment
-helm template petclinic helm/petclinic-service/ \
-  -f helm-values/{service}.yaml \
-  -f helm-values/{env}.yaml
-
-# Lint the chart
-helm lint helm/petclinic-service/ \
-  -f helm-values/{service}.yaml \
-  -f helm-values/{env}.yaml
+./scripts/validate-helm.sh                      # all 16 combinations; --env and --service filter
 ```
+
+It lints, renders, runs a client dry run and checks the guards. `helm lint` alone does not enforce the chart's guards. Prod is checked with local fixtures only.
 
 ## Image Tags
 
-- Use commit SHA tags, never `latest`
-- CI updates `image.tag` in `helm-values/{service}.yaml` — ArgoCD detects and syncs
-- Template renders: `image: "{{ .Values.image.registry }}/{{ .Values.image.name }}:{{ .Values.image.tag }}"`
-- `image.registry` comes from the env values file; `image.name` from the per-service file
-
-## Validation Script
-
-Run `scripts/validate-helm.sh` to lint, template, and dry-run all 16 releases (8 services × 2 envs).
-Supports `--env dev|prod` and `--service <name>` filters.
+- Digest or commit SHA tag, never `latest`
+- Set under `perService.{service}.image` in the environment file, so one environment cannot inherit another's image
+- A digest wins over a tag
 
 ## Startup Order
 
-Init containers enforce the dependency chain:
-- **config-server**: no init containers
-- **discovery-server**: wait for config-server:8888
-- **all other services**: wait for config-server:8888 AND discovery-server:8761
+Init containers enforce the dependency chain (`waitFor` in the service files):
+- **config-server**: none
+- **discovery-server**: config-server (`/application/default`)
+- **all other services**: config-server and discovery-server
 
-Per-service values files define the init containers — the template renders them.
+## Adoption Safety
+
+No `--atomic` or `--force` on an adopting install, never `helm uninstall` to undo one, and `helm --wait` does not prove readiness with `maxUnavailable: 1` and one replica. See `docs/helm-guide.md`.

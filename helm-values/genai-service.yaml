@@ -1,0 +1,22 @@
+# genai-service. Environment-neutral: no registry, image digest or tag, replicas, or database host.
+serviceName: genai-service
+component: backend
+image:
+  name: genai-service
+service:
+  port: 8084
+springProfiles: "docker,production"
+waitFor:
+  - config-server
+  - discovery-server
+config:
+  CONFIG_SERVER_URL: http://config-server:8888
+  # Overrides the config repository, which exposes every actuator endpoint.
+  MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: health,info,metrics,prometheus
+# Required on purpose: without the synced Secret the pod must not start with the built-in "demo" key.
+# NOT deployable until the real key exists and ExternalSecret openai-api-key is Ready.
+secrets:
+  - name: OPENAI_API_KEY
+    secretName: openai-api-key
+    key: OPENAI_API_KEY
+    optional: false

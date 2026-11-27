@@ -1,0 +1,128 @@
+# Chart defaults. Merge order (last wins), see docs/helm-guide.md:
+#   1. this file
+#   2. helm-values/{service}.yaml
+#   3. helm-values/{env}.yaml
+#   4. --set-string image.registry (and database.host for database services), supplied at run time
+
+# --- required, set by the service file -------------------------------------------------------------
+serviceName: "" # must equal the release name
+component: "" # infrastructure | frontend | backend
+
+# --- required, set by the environment file ---------------------------------------------------------
+environment: "" # dev | prod
+
+image:
+  registry: "" # run time only: never committed (it contains the AWS account ID)
+  name: "" # service file. Repository is {registry}/petclinic-{environment}/{name}
+  # digest or tag is set ONLY under perService.{service}.image in the environment file
+  pullPolicy: "" # empty = Kubernetes default
+
+# Only for an Admin-style adoption rehearsal: one extra namespace the dev values may render into.
+rehearsalNamespace: ""
+
+service:
+  port: 8080
+
+serviceAccount:
+  annotations: {}
+
+springProfiles: docker
+config: {} # non-secret environment variables, rendered into ConfigMap {service}-config. Values go through tpl
+env: [] # extra literal env entries (service files only: lists are replaced, not merged)
+secrets: [] # [{name, secretName, key, optional?}] rendered as secretKeyRef. References only
+
+database:
+  enabled: false # adds the RDS CA mount and the truststore init container
+  host: "" # run time only. Must start with petclinic-{environment}-mysql.
+
+rdsCa:
+  configMapName: "" # environment file. Owned outside this chart (k8s/base/rds-ca)
+  bundleFile: eu-central-1-bundle.crt
+
+waitFor: [] # names from "dependencies", in order
+
+dependencies:
+  config-server:
+    url: http://config-server:8888/application/default
+  discovery-server:
+    url: http://discovery-server:8761/actuator/health/readiness
+
+waitImage: busybox:1.36@sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662
+
+waitResources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+truststoreResources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+# Probes are described by type, so an override cannot leave two handlers behind. type: http | tcp.
+# path is used by http only.
+probes:
+  startup:
+    type: http
+    path: /actuator/health
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 30
+  readiness:
+    type: http
+    path: /actuator/health/readiness
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+  liveness:
+    type: http
+    path: /actuator/health/liveness
+    periodSeconds: 15
+    timeoutSeconds: 5
+    failureThreshold: 3
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+  seccompProfile:
+    type: RuntimeDefault
+
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: false
+  capabilities:
+    drop: ["ALL"]
+
+strategy: {} # empty = Kubernetes default
+
+replicaCount: 1
+
+autoscaling:
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 4
+  targetCPUUtilizationPercentage: 70
+
+podDisruptionBudget:
+  enabled: false
+  minAvailable: 1
+
+# Environment files put per-service exceptions here. Allowed keys per service:
+# replicaCount, autoscaling, podDisruptionBudget, image (digest or tag only).
+perService: {}

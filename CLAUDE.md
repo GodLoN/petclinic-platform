@@ -114,8 +114,8 @@ terraform validate
 terraform plan -out plan.out
 terraform apply plan.out        # Never apply without a saved plan
 
-# Helm template validation
-helm template my-release helm/petclinic-service/ -f helm-values/{service}.yaml -f helm-values/{env}.yaml
+# Helm validation (lint, render, client dry run). Conventions: docs/helm-guide.md
+./scripts/validate-helm.sh
 
 # ArgoCD (after install)
 kubectl port-forward svc/argocd-server -n argocd 8443:443

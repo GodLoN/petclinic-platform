@@ -1,0 +1,22 @@
+# api-gateway. Environment-neutral: no registry, image digest or tag, replicas, or database host.
+serviceName: api-gateway
+component: frontend
+image:
+  name: api-gateway
+service:
+  port: 8080
+springProfiles: "docker"
+waitFor:
+  - config-server
+  - discovery-server
+config:
+  CONFIG_SERVER_URL: http://config-server:8888
+  # Overrides the config repository, which exposes every actuator endpoint.
+  MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: health,info,metrics,prometheus
+resources:
+  requests:
+    cpu: 128m
+    memory: 256Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi

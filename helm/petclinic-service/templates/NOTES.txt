@@ -1,0 +1,10 @@
+{{- if .Values.serviceName }}
+{{ include "petclinic.name" . }} ({{ include "petclinic.environment" . }}) released into namespace {{ .Release.Namespace }}.
+
+Not managed by this release: namespace, RDS CA ConfigMap, ESO resources, ingress.
+
+  kubectl -n {{ .Release.Namespace }} rollout status deployment/{{ include "petclinic.name" . }}
+  helm -n {{ .Release.Namespace }} history {{ include "petclinic.name" . }}
+
+See docs/helm-guide.md.
+{{- end }}
