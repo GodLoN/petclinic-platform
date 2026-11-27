@@ -2,12 +2,12 @@
 
 **Last Updated:** 2026-11-27
 
-> ## WARNING: admin-server is now Helm-managed (dev, 2026-11-26)
+> ## WARNING: all seven deployed dev services are now Helm-managed
 >
-> **Do not run a bulk `kubectl apply -k k8s/.rendered/dev` or `kubectl delete -k k8s/.rendered/dev`.** The old rendered directory still contains admin-server: an apply would overwrite the Helm release's objects, and a delete would remove them along with the other services.
+> **Do not run a bulk `kubectl apply -k k8s/.rendered/dev` or `kubectl delete -k k8s/.rendered/dev`.** The old rendered directory still contains all seven: an apply would overwrite the Helm releases' objects, and a delete would remove them.
 >
-> - **admin-server:** managed by Helm. Follow the [Helm guide](helm-guide.md).
-> - **The other six deployed services:** still `kubectl`-managed.
+> - **admin-server, vets-service, visits-service, customers-service, discovery-server, config-server, api-gateway:** managed by Helm (migrated 2026-11-26 and 2026-11-27). Do not apply or delete them with Kustomize, even with a selector. Follow the [Helm guide](helm-guide.md).
+> - **Still `kubectl`-managed:** shared resources only (namespace, RDS CA ConfigMap, secrets resources, Ingress). See [ownership](helm-guide.md#structure-and-ownership).
 >
 > The bulk commands below are kept as the record of the original deployment. Do not run them against the current dev environment.
 
@@ -34,8 +34,8 @@
 | Item | Status |
 |------|--------|
 | Base, overlays, render script | Written. Rendered, client dry run (dev, prod) and server dry run (dev) passed |
-| Deployment to dev | Seven services deployed and 1/1 Ready, 0 restarts (2026-11-26). Live objects matched the rendered directory (`kubectl diff`) before admin-server moved to Helm |
-| Helm migration | admin-server is a Helm release; six services remain `kubectl`-managed ([Helm guide](helm-guide.md#adoption-result-2026-11-26)) |
+| Deployment to dev | Seven services deployed and 1/1 Ready, 0 restarts (2026-11-26). Live objects matched the rendered directory (`kubectl diff`) before the Helm migration began |
+| Helm migration | All seven deployed services are Helm releases ([Helm guide](helm-guide.md#status)). Latest result: [API Gateway, 2026-11-27](helm-guide.md#api-gateway-adoption-result-2026-11-27) |
 | genai-service | **Incomplete**: not deployed; needs an OpenAI key |
 | Eight-service readiness (PETPLAT-48) | **Incomplete**: seven of eight deployed. Write tests not run |
 | Prod deployment | **Incomplete**: render only; nothing deployed |
@@ -71,7 +71,7 @@ ECR account ID and RDS endpoint are never committed. The render script refuses o
 
 Application containers: memory 128Mi request, 512Mi limit, except api-gateway (256Mi request). Init containers: 50m / 500m CPU, 128Mi / 512Mi memory.
 
-**API Gateway resources** follow the later assignment values (requests 128m/256Mi, limits 500m/512Mi), set in `k8s/base/api-gateway/deployment.yaml`. No overlay or component sets resources. Verified in the rendered output and on the live Deployment (2026-11-26). This replaces the earlier baseline of 200m/128Mi and 1000m/512Mi.
+**API Gateway resources** follow the later assignment values (requests 128m/256Mi, limits 500m/512Mi), set in `k8s/base/api-gateway/deployment.yaml` for Kustomize and in `helm-values/api-gateway.yaml` for the Helm release that now runs in dev. No overlay or component sets resources. Verified in the rendered output and on the live Deployment (2026-11-26). This replaces the earlier baseline of 200m/128Mi and 1000m/512Mi.
 
 ## Departures from the spec, backlog and assignment
 
@@ -102,7 +102,7 @@ Evidence: the pushed `v1.0.0` arm64 image layers contain `spring-cloud-config-se
 
 Limits of the readiness check: `acceptEmpty` defaults to true, so 200 does not prove that property files were returned. With `refreshRate=-1` it does not test current GitHub reachability. `/actuator/health` would be treated as application `actuator`, profile `health`, and is not used.
 
-To move to a newer config commit, change `SPRING_CLOUD_CONFIG_SERVER_GIT_DEFAULTLABEL` in `k8s/base/config-server/kustomization.yaml`; the new ConfigMap name restarts the pod.
+In current dev, config-server is a Helm release. To move to a newer config commit, change `SPRING_CLOUD_CONFIG_SERVER_GIT_DEFAULTLABEL` in `helm-values/config-server.yaml` and upgrade the release with approval; the pod's `checksum/config` annotation restarts it ([Helm guide](helm-guide.md#common-changes)). For a fresh Kustomize environment, the value is in `k8s/base/config-server/kustomization.yaml`.
 
 ### Cluster check (2026-11-26)
 
@@ -191,7 +191,7 @@ The third node adds instance, public IPv4 and disk charges. No cost figure has b
 
 ## The kubectl apply -k workflow
 
-**Not valid for the whole directory since admin-server moved to Helm: see the warning at the top.** The original Kustomize deploy path was:
+**Not valid for the whole directory since services moved to Helm: see the warning at the top.** The original Kustomize deploy path was:
 
 ```bash
 ./scripts/render-k8s.sh --env dev
@@ -213,7 +213,7 @@ Applying base manifests in the `petclinic-dev` context could overwrite running o
 
 ## Procedure: deploy only Config Server
 
-**When:** a fresh environment (completed in dev), with approval.
+**When:** a fresh environment (completed in dev), with approval. **Do not run the apply or rollback commands in current dev:** config-server is Helm-managed.
 **Who:** platform engineer with cluster access and Terraform state read access.
 **Time:** 10 minutes.
 
@@ -260,7 +260,7 @@ kubectl -n petclinic-dev get pods -l app.kubernetes.io/name=config-server -o jso
 ```
 Continue only if the pod is Ready, has 0 restarts, working set stays well below 512Mi and `MemoryPressure` is `False`.
 
-**Rollback:** `kubectl delete -k k8s/.rendered/dev -l app.kubernetes.io/name=config-server`
+**Rollback (fresh environment only; never for a Helm release):** `kubectl delete -k k8s/.rendered/dev -l app.kubernetes.io/name=config-server`
 
 ## Procedure: deploy the rest of dev
 
@@ -270,12 +270,12 @@ Continue only if the pod is Ready, has 0 restarts, working set stays well below 
 
 **Steps:**
 1. Check the secret sync: `kubectl -n petclinic-dev get externalsecret petclinic-db-credentials`
-2. Discovery Server:
+2. Discovery Server (**fresh environment only; in current dev discovery-server is Helm-managed**):
    ```bash
    kubectl apply -k k8s/.rendered/dev -l app.kubernetes.io/name=discovery-server
    kubectl -n petclinic-dev rollout status deployment/discovery-server --timeout=6m
    ```
-3. Customers first, to check TLS and memory:
+3. Customers first, to check TLS and memory (**fresh environment only; in current dev customers-service is Helm-managed**):
    ```bash
    kubectl apply -k k8s/.rendered/dev -l 'app.kubernetes.io/name in (rds-ca,customers-service)'
    kubectl -n petclinic-dev rollout status deployment/customers-service --timeout=8m
@@ -283,7 +283,7 @@ Continue only if the pod is Ready, has 0 restarts, working set stays well below 
    kubectl -n petclinic-dev get pods
    kubectl get nodes -o custom-columns='NODE:.metadata.name,MEMPRESSURE:.status.conditions[?(@.type=="MemoryPressure")].status'
    ```
-4. The remaining services of the seven (this is the whole reviewed directory; **do not run it while admin-server is Helm-managed**):
+4. The remaining services of the seven (this is the whole reviewed directory; **do not run it while any service is Helm-managed**):
    ```bash
    kubectl apply -k k8s/.rendered/dev
    kubectl -n petclinic-dev get deployments,pods
@@ -301,8 +301,8 @@ curl -s 'http://localhost:8080/api/visit/pets/visits?petId=7,8' | jq '.items | l
 Discovery: port-forward `svc/discovery-server 8761:8761`, then `curl -s -H 'Accept: application/json' http://localhost:8761/eureka/apps | jq -r '.applications.application[].name'`. Admin: port-forward `svc/admin-server 9090:9090` and open `http://localhost:9090`.
 
 **Rollback:**
-- A failed update: `kubectl -n petclinic-dev rollout undo deployment/{service}`.
-- Remove the application (leaves namespace, secrets and database): `kubectl delete -k k8s/.rendered/dev`. **Do not run it while admin-server is Helm-managed.**
+- A failed update (`kubectl`-managed services only; **none in current dev**): `kubectl -n petclinic-dev rollout undo deployment/{service}`. For Helm releases see [rollback](helm-guide.md#configuration-changes-and-rollback).
+- Remove the application (leaves namespace, secrets and database): `kubectl delete -k k8s/.rendered/dev`. **Do not run it while any service is Helm-managed.**
 
 ## Prod (render only)
 

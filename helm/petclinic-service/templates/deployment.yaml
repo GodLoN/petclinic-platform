@@ -26,6 +26,9 @@ spec:
         {{- include "petclinic.labels" . | nindent 8 }}
       annotations:
         checksum/config: {{ include "petclinic.configData" . | sha256sum }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
     spec:
       serviceAccountName: {{ $name }}
       automountServiceAccountToken: false

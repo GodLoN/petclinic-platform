@@ -26,6 +26,10 @@ service:
 serviceAccount:
   annotations: {}
 
+# Extra pod template annotations: any valid annotation names with string values (quote "true" and numbers).
+# checksum/config is reserved.
+podAnnotations: {}
+
 springProfiles: docker
 config: {} # non-secret environment variables, rendered into ConfigMap {service}-config. Values go through tpl
 env: [] # extra literal env entries (service files only: lists are replaced, not merged)

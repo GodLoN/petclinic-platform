@@ -18,6 +18,9 @@ PROD = {
     "genai-service": (None, (1, 3, 70), None),
     "admin-server": (1, None, None),
 }
+# The committed example: this annotation is rendered for these services and no others.
+SCRAPE = "prometheus.io/scrape"
+SCRAPED = {"api-gateway": "true"}
 ALLOWED_KINDS = {"ServiceAccount", "ConfigMap", "Service", "Deployment",
                  "HorizontalPodAutoscaler", "PodDisruptionBudget"}
 
@@ -123,11 +126,18 @@ def expected_from_kustomize(docs, service):
     return index(mine)
 
 
+def declared_annotations(service):
+    """podAnnotations committed in the service file (D5). The chart validates them."""
+    return yaml.safe_load(open(f"{ROOT}/helm-values/{service}.yaml")).get("podAnnotations") or {}
+
+
 def strip_checksum(objects, service):
     got = copy.deepcopy(objects)
     meta = got[("Deployment", service)]["spec"]["template"]["metadata"]
     annotations = meta.pop("annotations", {})                            # D4 config checksum
-    ok = list(annotations) == ["checksum/config"] and re.fullmatch(r"[0-9a-f]{64}", annotations["checksum/config"])
+    extra = dict(annotations)
+    checksum = extra.pop("checksum/config", "")                          # D4
+    ok = extra == declared_annotations(service) and re.fullmatch(r"[0-9a-f]{64}", checksum)        # D5
     return got, bool(ok)
 
 
@@ -212,8 +222,11 @@ for env in ENVS:
         dep = index(docs)[("Deployment", service)]["spec"]
         if dep["selector"] != {"matchLabels": {"app.kubernetes.io/name": service}}:
             problems.append(f"selector {dep['selector']}")
-        if list(dep["template"]["metadata"].get("annotations", {})) != ["checksum/config"]:
-            problems.append("pod annotations other than checksum/config (Stage 2 must not be present)")
+        annotations = dict(dep["template"]["metadata"].get("annotations", {}))
+        if not re.fullmatch(r"[0-9a-f]{64}", str(annotations.pop("checksum/config", ""))):
+            problems.append("checksum/config annotation missing or not a hash")
+        if annotations != declared_annotations(service):
+            problems.append("pod annotations differ from the service file's podAnnotations")
         pod = dep["template"]["spec"]
         refs = [e["valueFrom"]["secretKeyRef"] for e in pod["containers"][0]["env"] if "valueFrom" in e]
         want_refs = ([{"name": "petclinic-db-credentials", "key": "username"},
@@ -237,6 +250,11 @@ for env in ENVS:
             if any(d in out.stdout for d in dev_digests):
                 problems.append("prod output contains a dev image digest")
         check(not problems, f"{tag}: ownership, selector, secrets and environment rules", "; ".join(problems))
+        scrape = dep["template"]["metadata"]["annotations"].get(SCRAPE)
+        everywhere = [d["kind"] for d in docs if SCRAPE in str({**d, "spec": None} if d["kind"] == "Deployment" else d)]
+        check(scrape == SCRAPED.get(service) and not everywhere and out.stdout.count(SCRAPE) == (service in SCRAPED),
+              f"{tag}: example annotation {SCRAPE} {'present on the pod template' if service in SCRAPED else 'absent'}",
+              f"pod template value {scrape!r}")
 
         if a.skip_client_dry_run:
             report("SKIP", f"{tag}: kubectl client dry run")
@@ -259,7 +277,7 @@ if "dev" in ENVS and baseline:
         got, checksum_ok = strip_checksum(rendered[("dev", service)], service)
         diffs = diff_paths({str(k): v for k, v in want.items()}, {str(k): v for k, v in got.items()})
         ref = "preserved baseline" if deployed else "committed dev-genai source (NOT a deployed baseline)"
-        check(checksum_ok and not diffs, f"[dev] {service}: equals {ref} apart from D1-D4", "\n".join(diffs))
+        check(checksum_ok and not diffs, f"[dev] {service}: equals {ref} apart from D1-D5", "\n".join(diffs))
 
 # --- prod against the exception table and the Kustomize prod overlay --------------------------------
 if "prod" in ENVS:
@@ -286,7 +304,7 @@ if "prod" in ENVS:
         got, checksum_ok = strip_checksum(rendered[("prod", service)], service)
         diffs = diff_paths({str(k): v for k, v in want.items()}, {str(k): v for k, v in got.items()})
         check(checksum_ok and not diffs,
-              f"{label['prod']} {service}: equals Kustomize prod overlay apart from D1-D4", "\n".join(diffs))
+              f"{label['prod']} {service}: equals Kustomize prod overlay apart from D1-D5", "\n".join(diffs))
 
 # --- cross-release and guard checks (full runs only) -------------------------------------------------
 if not a.service:
@@ -349,6 +367,42 @@ if not a.service:
     ok = template("dev", "admin-server", f"{FIX}/dev.yaml", namespace="petclinic-helm-rehearsal",
                   sets=["--set-string", "rehearsalNamespace=petclinic-helm-rehearsal"])
     check(ok.returncode == 0 and "petclinic-prod" not in ok.stdout, "declared dev rehearsal namespace renders", ok.stderr)
+
+    print("--- podAnnotations (local renders, fixtures)")
+
+    def annotated(value, service="admin-server"):
+        out = template("dev", service, f"{FIX}/dev.yaml", extra=[temp_values("annotations", {"podAnnotations": value})])
+        if out.returncode:
+            return out, None
+        meta = index(load(out.stdout))[("Deployment", service)]["spec"]["template"]["metadata"]
+        return out, meta["annotations"]
+
+    plain = annotated({})[1]
+    for name, value in (("empty map", {}), ("null", None)):
+        out, got = annotated(value)
+        check(got == plain and list(got or {}) == ["checksum/config"], f"annotations: {name} renders only checksum/config", out.stderr)
+    custom = {"example.com/owner": "platform team", "plain-name": "x", "sub.example.com/Mixed_Case.1": "123",
+              "bool-like": "false", "null-like": "null", "empty": "", "multi": "line one\nline two: #3\n",
+              "template-like": "{{ .Release.Name }}", "p" * 63 + ".io/" + "n" * 63: "long"}
+    out, got = annotated(custom)
+    check(got == {**plain, **custom}, "annotations: custom string values are rendered exactly, beside an unchanged checksum", out.stderr or str(got))
+    out, got = annotated({"example.com/extra": "1"}, "api-gateway")
+    check(got is not None and sorted(got) == ["checksum/config", "example.com/extra", SCRAPE],
+          "annotations: a custom value merges with the committed Gateway example", out.stderr or str(got))
+    rejected = [
+        *[(f"non-string value ({kind})", "must be a string", {"example.com/a": value}) for kind, value in
+          (("boolean", True), ("integer", 1), ("float", 1.5), ("null", None), ("list", ["a"]), ("map", {"b": "c"}))],
+        *[(f"non-map podAnnotations ({kind})", "must be a map", value) for kind, value in
+          (("string", "a=b"), ("list", ["a"]), ("empty list", []), ("false", False))],
+        ("reserved checksum/config", "must not set checksum/config", {"checksum/config": "x"}),
+        ("reserved key beside a valid one", "must not set checksum/config", {"a": "b", "checksum/config": "x"}),
+        *[(f"invalid name ({kind})", "is not a valid annotation name", {key: "x"}) for kind, key in
+          (("space", "bad key"), ("two slashes", "a/b/c"), ("empty name", "example.com/"), ("name too long", "n" * 64),
+           ("prefix too long", ".".join(["p" * 60] * 5) + "/n"), ("leading dash", "-a"))],
+    ]
+    for name, reason, value in rejected:
+        out, _ = annotated(value)
+        check(out.returncode != 0 and reason in out.stderr, f"annotations: {name} is refused", f"rc={out.returncode} {out.stderr}")
 
     print("--- configuration change behaviour (local renders, fixtures)")
 

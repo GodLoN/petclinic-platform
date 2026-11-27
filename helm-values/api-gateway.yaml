@@ -6,6 +6,8 @@ image:
 service:
   port: 8080
 springProfiles: "docker"
+podAnnotations:
+  prometheus.io/scrape: "true"
 waitFor:
   - config-server
   - discovery-server

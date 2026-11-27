@@ -3,3 +3,24 @@ Renders nothing. Makes "helm template" and "helm install" fail without a service
 "helm lint helm/petclinic-service/" still passes (the resource templates are skipped).
 */}}
 {{- $_ := required "serviceName is required (helm-values/{service}.yaml)" .Values.serviceName -}}
+{{/* podAnnotations: any valid Kubernetes annotation with a string value. checksum/config is reserved. */}}
+{{- if not (kindIs "invalid" .Values.podAnnotations) }}
+{{- if not (kindIs "map" .Values.podAnnotations) }}
+{{- fail "podAnnotations must be a map of annotation names to strings" }}
+{{- end }}
+{{- range $key, $value := .Values.podAnnotations }}
+{{- if eq $key "checksum/config" }}
+{{- fail "podAnnotations must not set checksum/config" }}
+{{- end }}
+{{- if not (kindIs "string" $value) }}
+{{- fail (printf "podAnnotations %q must be a string (quote it)" $key) }}
+{{- end }}
+{{- /* [prefix/]name: prefix is a DNS subdomain of at most 253 characters, name at most 63 */}}
+{{- if not (regexMatch "^([a-zA-Z0-9]([-a-zA-Z0-9]*[a-zA-Z0-9])?(\\.[a-zA-Z0-9]([-a-zA-Z0-9]*[a-zA-Z0-9])?)*/)?[a-zA-Z0-9]([-_.a-zA-Z0-9]{0,61}[a-zA-Z0-9])?$" $key) }}
+{{- fail (printf "podAnnotations %q is not a valid annotation name" $key) }}
+{{- end }}
+{{- if and (contains "/" $key) (gt (len (first (splitList "/" $key))) 253) }}
+{{- fail (printf "podAnnotations %q is not a valid annotation name" $key) }}
+{{- end }}
+{{- end }}
+{{- end }}
