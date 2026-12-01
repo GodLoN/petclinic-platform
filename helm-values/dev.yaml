@@ -19,25 +19,25 @@ rdsCa:
 perService:
   config-server:
     image:
-      digest: sha256:d832ac144af815294572cba0368f3ddcdc8df02222b560aa07d3d6fc98b6a77e # v1.0.0
+      tag: "347f2d7"
   discovery-server:
     image:
-      digest: sha256:55ba7cb9bb0d2b9c61f95dc53963866d50f53725e8027d3abac235b411983629 # v1.0.0
+      tag: "347f2d7"
   api-gateway:
     image:
-      digest: sha256:c84fc9bbf7d20ae4049651a7159a396bba6886503e87b3a820b4effbab976841 # v1.0.0
+      tag: "347f2d7"
   customers-service:
     image:
-      digest: sha256:d209dc4d0852e3cd87d165ff6cb08a8155a055601a6e828c351d4af549033f23 # v1.0.0
+      tag: "347f2d7"
   visits-service:
     image:
-      digest: sha256:e79b1dca06e6ce57472ce91559d7de81228263efec6b4e9546ae183963153a1f # v1.0.0
+      tag: "347f2d7"
   vets-service:
     image:
-      digest: sha256:d9d094579f55906e6f9cf0510227a5ad7e721305b06026cf6eb15d233fd816ac # v1.0.0
+      tag: "347f2d7"
   genai-service:
     image:
-      digest: sha256:140987a6fc009becea5fb7b1700716c17f662cc41a33cd83b2d3cbdc3c476147 # v1.0.0
+      tag: "347f2d7"
   admin-server:
     image:
-      digest: sha256:8cf38c9bb900eabca9ee1ea537700b1deca29a37a44c65f0cdb3922f628f14cd # v1.0.0
+      tag: "347f2d7"
