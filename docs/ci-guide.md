@@ -1,6 +1,6 @@
 # CI guide
 
-**Last Updated:** 2026-11-30
+**Last Updated:** 2026-12-01
 
 **Purpose:** Set up, verify and roll back the GitHub Actions image pipeline for the **dev** environment. Stories PETPLAT-49, 50, 52, 53, 54, 87 and 105.
 
@@ -16,7 +16,20 @@
 
 ## Status
 
-Written and checked locally. **Not activated:** Terraform is not applied, the workflows are not published, and no pipeline has run. **ArgoCD is not installed**, so a tag committed by CI changes Git only. Rollback is **not tested**.
+**Verified end to end for dev on 2026-12-01**, on the second attempt of run 46645429355. Nothing was deployed. **ArgoCD is not installed**, so a tag committed by CI changes Git only. Rollback, the scan-exception procedure and a partial (single-service) build are **not tested**.
+
+| Item | Result on 2026-12-01 |
+|------|----------------------|
+| OIDC provider and role | Applied from the saved plan: 3 added, 0 changed, 0 destroyed. Trust and ECR push policy read back from AWS |
+| Platform workflow | Published to `main` at `62661a0` |
+| [Run 46629449488](https://github.com/GodLoN/spring-petclinic-microservices/actions/runs/46629449488), `fe15590` | **Failed.** Six services stopped at the CRITICAL gate. `admin-server` and `genai-service`: Maven Central returned HTTP 429 for the Maven 3.9.8 download |
+| Dependency fix, `347f2d7` | Spring Boot 4.0.1 to 4.0.10, Spring Cloud 2025.1.0 to 2025.1.5. The gate is unchanged and no exception was added |
+| [Run 46645429355](https://github.com/GodLoN/spring-petclinic-microservices/actions/runs/46645429355), `347f2d7` | **Failed.** Seven services built, tested, scanned (0 CRITICAL), logged in with OIDC and pushed `linux/arm64` images tagged `347f2d7` |
+| `admin-server` | Same HTTP 429, before the build started. No image |
+| Attempt 2, failed jobs only | `admin-server` passed: 0 CRITICAL, OIDC login, `linux/arm64` image `347f2d7`. The seven successful jobs were not rebuilt |
+| Dispatch | Sent automatically for all eight services |
+| [Update image tags run 46648380293](https://github.com/GodLoN/petclinic-platform/actions/runs/46648380293) | Passed. Commit `7479428` changed only `helm-values/dev.yaml`: eight digests replaced by tag `347f2d7` |
+| Known risk | The Maven wrapper download is not cached, so an HTTP 429 can fail a job again. **Re-run failed jobs** recovered it here |
 
 ## How it works
 
