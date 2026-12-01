@@ -838,6 +838,8 @@ ArgoCD detects the Git change and triggers sync automatically (dev) or queues fo
 
 ### Image Tag Update Mechanism
 
+> **Implemented differently:** the snippet below would make the chart fail to render. CI sets `perService.{service}.image.tag` in `helm-values/dev.yaml`, removes that service's digest, and sends the services as a JSON array. See [CI guide](ci-guide.md).
+
 ```bash
 # Update image tag only for services included in the repository_dispatch payload
 SERVICES="${{ github.event.client_payload.services }}"  # e.g. "customers-service vets-service"

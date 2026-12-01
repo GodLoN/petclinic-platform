@@ -141,6 +141,19 @@ def strip_checksum(objects, service):
     return got, bool(ok)
 
 
+def ci_selected_image(objects, service, registry):
+    """D6: a tag written by CI to dev.yaml replaces the reference image of that service."""
+    image = yaml.safe_load(open(f"{ROOT}/helm-values/dev.yaml"))["perService"].get(service, {}).get("image", {})
+    if "tag" not in image or "digest" in image:
+        return objects
+    own = f"{registry}/petclinic-dev/{service}"
+    pod = objects[("Deployment", service)]["spec"]["template"]["spec"]
+    for container in pod["containers"] + pod.get("initContainers", []):
+        if re.match(re.escape(own) + "[@:]", container["image"]):
+            container["image"] = f"{own}:{image['tag']}"
+    return objects
+
+
 def kustomize_dev(overlay, registry, host):
     """Build a dev overlay from the committed sources with the given values, in a temporary copy."""
     work = tempfile.mkdtemp(dir=TMP)
@@ -246,7 +259,8 @@ for env in ENVS:
         if env == "prod":
             if "petclinic-dev" in out.stdout:
                 problems.append("prod output mentions petclinic-dev")
-            dev_digests = [v["image"]["digest"] for v in yaml.safe_load(open(f"{ROOT}/helm-values/dev.yaml"))["perService"].values()]
+            dev_digests = [v["image"]["digest"] for v in yaml.safe_load(open(f"{ROOT}/helm-values/dev.yaml"))["perService"].values()
+                           if "digest" in v.get("image", {})]
             if any(d in out.stdout for d in dev_digests):
                 problems.append("prod output contains a dev image digest")
         check(not problems, f"{tag}: ownership, selector, secrets and environment rules", "; ".join(problems))
@@ -274,10 +288,11 @@ if "dev" in ENVS and baseline:
             continue
         deployed = service != "genai-service"
         want = expected_from_kustomize(baseline if deployed else genai_reference, service)
+        want = ci_selected_image(want, service, registry)
         got, checksum_ok = strip_checksum(rendered[("dev", service)], service)
         diffs = diff_paths({str(k): v for k, v in want.items()}, {str(k): v for k, v in got.items()})
         ref = "preserved baseline" if deployed else "committed dev-genai source (NOT a deployed baseline)"
-        check(checksum_ok and not diffs, f"[dev] {service}: equals {ref} apart from D1-D5", "\n".join(diffs))
+        check(checksum_ok and not diffs, f"[dev] {service}: equals {ref} apart from D1-D6", "\n".join(diffs))
 
 # --- prod against the exception table and the Kustomize prod overlay --------------------------------
 if "prod" in ENVS:

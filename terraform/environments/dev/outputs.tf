@@ -162,3 +162,18 @@ output "eso_role_arn" {
   description = "IRSA role ARN for the External Secrets Operator service account"
   value       = module.eso.role_arn
 }
+
+output "github_actions_role_arn" {
+  description = "IAM role ARN for the AWS_ROLE_ARN GitHub secret in the application repository"
+  value       = module.github_oidc.role_arn
+}
+
+output "github_oidc_provider_arn" {
+  description = "ARN of the GitHub Actions OIDC provider"
+  value       = module.github_oidc.oidc_provider_arn
+}
+
+output "github_actions_trusted_subject" {
+  description = "The single GitHub OIDC subject allowed to assume the CI role"
+  value       = module.github_oidc.trusted_subject
+}

@@ -1,0 +1,55 @@
+name: Update image tags
+
+# CI only (PETPLAT-50, PETPLAT-87). The application repository sends app-image-built after pushing
+# images. This records the new dev tags in Git. Nothing here deploys: no kubectl, helm install or
+# AWS credentials. GitHub runs repository_dispatch workflows from the default branch only.
+# Setup, verification and rollback: docs/ci-guide.md
+
+on:
+  repository_dispatch:
+    types: [app-image-built]
+
+permissions:
+  contents: write
+
+# One update at a time. queue: max keeps every waiting event instead of only the newest.
+concurrency:
+  group: update-image-tags
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  update-tags:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      # The branch head, not the commit of the event: a queued run must see earlier updates.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+
+      # The payload is passed as environment data and validated by the script. Never interpolate
+      # client_payload into a run block.
+      - name: Update helm-values/dev.yaml
+        id: update
+        env:
+          IMAGE_SHA: ${{ github.event.client_payload.sha }}
+          IMAGE_SERVICES: ${{ toJSON(github.event.client_payload.services) }}
+        run: bash scripts/update-image-tags.sh
+
+      - name: Commit and push
+        env:
+          IMAGE_SHA: ${{ github.event.client_payload.sha }}
+          SERVICES: ${{ steps.update.outputs.services }}
+          BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          if git diff --quiet -- helm-values/dev.yaml; then
+            echo "dev.yaml already selects these tags. Nothing to commit." >>"$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "ci: update image tags to $IMAGE_SHA ($SERVICES)" -- helm-values/dev.yaml
+          # No automatic retry. If the branch moved, re-run this job: it starts from the new head.
+          git push origin "HEAD:$BRANCH"
+          echo "Committed $(git rev-parse --short HEAD): $IMAGE_SHA ($SERVICES)" >>"$GITHUB_STEP_SUMMARY"

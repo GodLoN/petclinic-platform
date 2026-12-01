@@ -144,6 +144,7 @@ Allowed differences between Kustomize and chart output:
 | D3 | ConfigMap `{service}-config` instead of a hashed name, and the matching `envFrom` | Stable name |
 | D4 | Pod annotation `checksum/config` | Rolls pods when configuration changes |
 | D5 | Pod annotations declared in the service file's `podAnnotations`. Committed: `prometheus.io/scrape: "true"` on api-gateway only | Added after the migration |
+| D6 | Dev only: an image tag in `dev.yaml` in place of the baseline digest | Written by CI ([CI guide](ci-guide.md)) |
 
 Render one release (dev):
 
@@ -163,7 +164,7 @@ helm template admin-server helm/petclinic-service -n petclinic-dev \
 | Pod annotations | `podAnnotations` in `helm-values/{service}.yaml`: valid annotation names with string values (quote `"true"` and numbers); `checksum/config` is reserved. Restarts the pod |
 | Add a service | New service file; image (and exceptions) under `perService`; ECR repository; the service lists in `scripts/helm-validate/validate.py`; an ArgoCD Application once E-17 exists |
 
-Then run the validation script. Its comparison with the Kustomize reference protects the migration: apart from differences D1 to D5 it fails on any change, including an intended one, so update or retire it in the same change. Annotations declared in a service file's `podAnnotations` are accepted (D5). A separate check requires `prometheus.io/scrape` on api-gateway and on no other service.
+Then run the validation script. Its comparison with the Kustomize reference protects the migration: apart from differences D1 to D6 it fails on any change, including an intended one, so update or retire it in the same change. Annotations declared in a service file's `podAnnotations` are accepted (D5). A separate check requires `prometheus.io/scrape` on api-gateway and on no other service.
 
 Upgrade an already migrated release (needs approval):
 
@@ -817,5 +818,5 @@ ArgoCD is not installed (E-17). Expected shape per Application: chart path `helm
 Open decisions for E-17 and E-10:
 
 - `image.registry` and `database.host` must come from Application parameters or from Git. Committing the registry puts the account ID in the repository.
-- CI should update `perService.{service}.image` in the environment file, not the service file.
+- Settled: CI updates `perService.{service}.image.tag` in `dev.yaml` and removes that service's digest, not the service file ([CI guide](ci-guide.md)). It is written but not activated.
 - ArgoCD renders the chart and applies it itself, without Helm release history. After the handover, roll back through Git or ArgoCD, not `helm rollback`.

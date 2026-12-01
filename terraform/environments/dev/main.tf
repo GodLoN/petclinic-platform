@@ -150,3 +150,17 @@ module "eso" {
     module.secrets.openai_secret_arn,
   ]
 }
+
+# GitHub Actions OIDC role: the application repository's main branch may push to the dev ECR
+# repositories only (PETPLAT-52).
+module "github_oidc" {
+  source = "../../modules/github-oidc"
+
+  project     = var.project
+  environment = var.environment
+
+  create_oidc_provider  = true
+  github_subject_prefix = var.github_app_subject_prefix
+  github_branch         = "main"
+  ecr_repository_arns   = values(module.ecr.repository_arns)
+}

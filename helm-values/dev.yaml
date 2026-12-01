@@ -14,7 +14,8 @@ strategy:
     maxUnavailable: 1
 rdsCa:
   configMapName: rds-ca-9779bd495h
-# Existing dev v1.0.0 images, pinned by digest. Dev only: prod must never use these.
+# Dev image per service: a digest (the manual v1.0.0 push) until CI builds that service, then a tag
+# with the digest removed (scripts/update-image-tags.sh). Dev only: prod must never use these.
 perService:
   config-server:
     image:

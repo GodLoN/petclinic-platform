@@ -1515,6 +1515,17 @@ Deploy all 8 services to dev namespace and verify the full application is workin
 **Blocked by:** E-3, E-4, E-8
 **Blocks:** None
 
+**Implementation status (2026-11-30):** code written and checked locally; not applied, published or run. Details: [CI guide](ci-guide.md).
+
+| Story | State |
+|-------|-------|
+| PETPLAT-52 | Terraform module and dev wiring written. Apply and GitHub secrets pending |
+| PETPLAT-49 | Workflow written in the application fork. End-to-end run pending |
+| PETPLAT-105 | CRITICAL gate, HIGH warnings, report artifacts and `.trivyignore` procedure written. First scan pending |
+| PETPLAT-50, 87 | Workflow and script written; writes `dev.yaml`, not the service files. Run pending. ArgoCD detection needs E-17 |
+| PETPLAT-53 | **Not implemented:** no step has two callers, and GitHub does not allow a `reusable/` subdirectory |
+| PETPLAT-54 | Runbook written. ArgoCD not installed; rollback **not tested** |
+
 ---
 
 ### PETPLAT-49: Create build and push pipeline

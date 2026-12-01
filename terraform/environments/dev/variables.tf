@@ -43,3 +43,10 @@ variable "alb_name" {
   type        = string
   default     = ""
 }
+
+variable "github_app_subject_prefix" {
+  description = "OIDC subject prefix of the application fork allowed to push images, as reported by GitHub (see modules/github-oidc/README.md)"
+  type        = string
+  # GodLoN/spring-petclinic-microservices with its numeric owner and repository IDs.
+  default = "repo:GodLoN@67719269/spring-petclinic-microservices@1453967487"
+}

@@ -53,14 +53,15 @@ petclinic-platform/
 ├── helm-values/                     # Per-service YAML + per-env (dev.yaml, prod.yaml)
 │
 ├── .github/workflows/            # CI (GitHub Actions — ArgoCD handles CD)
-│   ├── build-push.yml            # Build images, push to ECR
 │   └── update-image-tags.yml     # Commit image tag updates → ArgoCD deploys
+│                                 # (build-push.yml lives in the application fork)
 │
 ├── scripts/                      # Operational scripts
 │   ├── bootstrap-state.sh        # Create S3 bucket + DynamoDB for TF state
 │   └── ecr-login.sh              # ECR authentication helper
 │
 └── docs/                         # Operational Documentation
+    ├── ci-guide.md               # CI setup, verification and image rollback
     ├── architecture.md           # Infrastructure architecture & diagrams
     ├── runbook.md                # Day-2 operations (restart, scale, rollback)
     ├── incident-playbook.md      # Common failures & fixes
