@@ -1,0 +1,38 @@
+# Argo CD Application: discovery-server in dev (PETPLAT-113).
+# Not applied as committed: image.registry is added by
+# scripts/render-argocd-apps.sh, so no account ID or database address is in Git. Without
+# them the chart refuses to render and nothing is deployed.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: discovery-server-dev
+  namespace: argocd
+  labels:
+    app.kubernetes.io/name: discovery-server
+    app.kubernetes.io/part-of: petclinic
+    app.kubernetes.io/managed-by: kubectl
+    app.kubernetes.io/component: infrastructure
+    environment: dev
+  # No resources-finalizer on purpose: deleting an Application must leave the workload running.
+spec:
+  project: petclinic-dev
+  source:
+    repoURL: https://github.com/GodLoN/petclinic-platform.git
+    targetRevision: main
+    path: helm/petclinic-service
+    helm:
+      releaseName: discovery-server
+      valueFiles:
+        - ../../helm-values/discovery-server.yaml
+        - ../../helm-values/dev.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: petclinic-dev
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - PruneLast=true
+      - ApplyOutOfSyncOnly=true

@@ -813,10 +813,4 @@ Check that every name is `secret/sh.helm.release.v1.admin-server.v{N}`. After a 
 
 ## ArgoCD integration
 
-ArgoCD is not installed (E-17). Expected shape per Application: chart path `helm/petclinic-service`, release name equal to the service, value files `helm-values/{service}.yaml` then `helm-values/{env}.yaml`.
-
-Open decisions for E-17 and E-10:
-
-- `image.registry` and `database.host` must come from Application parameters or from Git. Committing the registry puts the account ID in the repository.
-- Settled: CI updates `perService.{service}.image.tag` in `dev.yaml` and removes that service's digest, not the service file ([CI guide](ci-guide.md)). It is written but not activated.
-- ArgoCD renders the chart and applies it itself, without Helm release history. After the handover, roll back through Git or ArgoCD, not `helm rollback`.
+Prepared, not installed (E-17). The Applications, install, handover from Helm and the rules for the retained release records are in the [Argo CD guide](argocd-guide.md). Once a service is adopted by Argo CD, run no `helm upgrade`, `rollback` or `uninstall` for it.

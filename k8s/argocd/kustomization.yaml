@@ -1,0 +1,19 @@
+# Argo CD install for the dev cluster (PETPLAT-112, 115). Applications and projects are NOT here.
+#
+#   kubectl apply -k k8s/argocd --server-side
+#
+# --server-side is required: some Argo CD CRDs are too large for client-side apply.
+# Do not add --force-conflicts routinely. If the apply reports a conflict, inspect the field and its
+# manager first.
+# install/install.yaml is vendored unchanged (install/VERSION.md). All changes are patches.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: argocd
+resources:
+  - install/namespace.yaml
+  - install/install.yaml
+patches:
+  - path: argocd-cm-patch.yaml
+  - path: argocd-rbac-cm.yaml
+  - path: resources-patch.yaml
+  - path: disabled-components-patch.yaml

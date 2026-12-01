@@ -1,0 +1,12 @@
+# Project settings merged into the vendored argocd-cm.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-cm
+data:
+  # Local developer account, UI and CLI login only. Its password is set by an admin after install.
+  accounts.developer: login
+  # Track ownership by annotation, so app.kubernetes.io labels and selectors stay as the chart sets them.
+  application.resourceTrackingMethod: annotation
+  # Syncing a revision other than the one in Git needs the "override" permission (admins only).
+  application.sync.requireOverridePrivilegeForRevisionSync: "true"

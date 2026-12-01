@@ -1,0 +1,31 @@
+# Boundary for the prod Applications and the unit the RBAC policy grants sync on.
+# They may read this repository only, deploy into petclinic-prod only, and create only what the
+# chart renders (plus the namespace, for CreateNamespace=true).
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: petclinic-prod
+  namespace: argocd
+  labels:
+    app.kubernetes.io/name: petclinic-prod
+    app.kubernetes.io/part-of: petclinic
+    app.kubernetes.io/managed-by: kubectl
+    app.kubernetes.io/component: infrastructure
+    environment: prod
+spec:
+  description: Petclinic prod services
+  sourceRepos:
+    - https://github.com/GodLoN/petclinic-platform.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: petclinic-prod
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+  namespaceResourceWhitelist:
+    - {group: "", kind: ConfigMap}
+    - {group: "", kind: Service}
+    - {group: "", kind: ServiceAccount}
+    - {group: apps, kind: Deployment}
+    - {group: autoscaling, kind: HorizontalPodAutoscaler}
+    - {group: policy, kind: PodDisruptionBudget}

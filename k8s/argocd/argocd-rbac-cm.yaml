@@ -1,0 +1,18 @@
+# Argo CD RBAC (PETPLAT-115). Merged into the vendored ConfigMap by k8s/argocd/kustomization.yaml.
+#
+# admin     the built-in "admin" account has the built-in role:admin: everything, including prod sync.
+# developer local account "developer" (argocd-cm-patch.yaml): sees all applications, syncs dev only.
+# anyone else who can log in gets nothing: policy.default is empty.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-rbac-cm
+data:
+  policy.default: ""
+  policy.csv: |
+    p, role:developer, applications, get, */*, allow
+    p, role:developer, projects, get, *, allow
+    p, role:developer, logs, get, petclinic-dev/*, allow
+    p, role:developer, applications, sync, petclinic-dev/*, allow
+    g, developer, role:developer
+  scopes: "[groups]"

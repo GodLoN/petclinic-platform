@@ -1,0 +1,38 @@
+# Argo CD Application: genai-service in prod (PETPLAT-114).
+# Not applied as committed: image.registry is added by
+# scripts/render-argocd-apps.sh, so no account ID or database address is in Git. Without
+# them the chart refuses to render and nothing is deployed.
+# NOT ACTIVATED: needs the OpenAI secret (docs/argocd-guide.md). The render script leaves it out.
+# NOT ACTIVATED: prod is not deployed. Manual sync only.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: genai-service-prod
+  namespace: argocd
+  labels:
+    app.kubernetes.io/name: genai-service
+    app.kubernetes.io/part-of: petclinic
+    app.kubernetes.io/managed-by: kubectl
+    app.kubernetes.io/component: backend
+    environment: prod
+  # No resources-finalizer on purpose: deleting an Application must leave the workload running.
+spec:
+  project: petclinic-prod
+  source:
+    repoURL: https://github.com/GodLoN/petclinic-platform.git
+    targetRevision: main
+    path: helm/petclinic-service
+    helm:
+      releaseName: genai-service
+      valueFiles:
+        - ../../helm-values/genai-service.yaml
+        - ../../helm-values/prod.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: petclinic-prod
+  syncPolicy:
+    # No automated block: prod syncs only when an admin asks for it.
+    syncOptions:
+      - CreateNamespace=true
+      - PruneLast=true
+      - ApplyOutOfSyncOnly=true

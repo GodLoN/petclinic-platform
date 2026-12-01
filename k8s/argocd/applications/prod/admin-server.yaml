@@ -1,0 +1,37 @@
+# Argo CD Application: admin-server in prod (PETPLAT-114).
+# Not applied as committed: image.registry is added by
+# scripts/render-argocd-apps.sh, so no account ID or database address is in Git. Without
+# them the chart refuses to render and nothing is deployed.
+# NOT ACTIVATED: prod is not deployed. Manual sync only.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: admin-server-prod
+  namespace: argocd
+  labels:
+    app.kubernetes.io/name: admin-server
+    app.kubernetes.io/part-of: petclinic
+    app.kubernetes.io/managed-by: kubectl
+    app.kubernetes.io/component: infrastructure
+    environment: prod
+  # No resources-finalizer on purpose: deleting an Application must leave the workload running.
+spec:
+  project: petclinic-prod
+  source:
+    repoURL: https://github.com/GodLoN/petclinic-platform.git
+    targetRevision: main
+    path: helm/petclinic-service
+    helm:
+      releaseName: admin-server
+      valueFiles:
+        - ../../helm-values/admin-server.yaml
+        - ../../helm-values/prod.yaml
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: petclinic-prod
+  syncPolicy:
+    # No automated block: prod syncs only when an admin asks for it.
+    syncOptions:
+      - CreateNamespace=true
+      - PruneLast=true
+      - ApplyOutOfSyncOnly=true

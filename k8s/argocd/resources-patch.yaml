@@ -1,0 +1,63 @@
+# Requests and limits for the four components that run. Initial estimates: compare with real use after
+# installation. The application controller gets a higher limit because it caches the cluster.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: argocd-application-controller
+spec:
+  template:
+    spec:
+      containers:
+        - name: argocd-application-controller
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {cpu: "1", memory: 768Mi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: argocd-repo-server
+spec:
+  template:
+    spec:
+      initContainers:
+        - name: copyutil
+          resources:
+            requests: {cpu: 50m, memory: 192Mi}
+            limits: {cpu: "1", memory: 512Mi}
+      containers:
+        - name: argocd-repo-server
+          resources:
+            requests: {cpu: 50m, memory: 192Mi}
+            limits: {cpu: "1", memory: 512Mi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: argocd-server
+spec:
+  template:
+    spec:
+      containers:
+        - name: argocd-server
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {cpu: "500m", memory: 512Mi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: argocd-redis
+spec:
+  template:
+    spec:
+      initContainers:
+        - name: secret-init
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: "500m", memory: 256Mi}
+      containers:
+        - name: redis
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: "500m", memory: 256Mi}
