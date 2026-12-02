@@ -1,7 +1,7 @@
 # Scaling and Cost Controls Guide
 
 **Last Updated:** 2026-12-02
-**Status:** Activated and tested on dev on 2026-12-02 (Terraform, Metrics Server, Karpenter with the isolated test pool, HPA test). Budgets are prepared but pending the private recipient. Default pool, Spot and prod are inactive. Results: [section 9](#9-activation-record).
+**Status:** Activated and tested on dev on 2026-12-02 (Terraform, Metrics Server, Karpenter with the isolated test pool, HPA test). The dev budget is applied (section 10). Default pool, Spot and prod are inactive. Results: [section 9](#9-activation-record).
 
 **Purpose:** Metrics Server, Karpenter node autoscaling, a bounded HPA test and monthly budget alerts for the dev cluster (PETPLAT-72 to 75), with a safe, bounded verification plan.
 
@@ -16,6 +16,7 @@
 7. [Cleanup and rollback](#7-cleanup-and-rollback)
 8. [Known limits and open items](#8-known-limits-and-open-items)
 9. [Activation record](#9-activation-record)
+10. [Dev budget record](#10-dev-budget-record)
 
 ## 1. What exists and what is added
 
@@ -168,3 +169,32 @@ Problems and observations, stated plainly:
 - **Tag ownership:** the first design added the discovery tags with `aws_ec2_tag`. After apply, a plan showed the owning `aws_subnet` and `aws_security_group` resources would remove those tags again (4 in-place changes). The plan was not applied. The tags are now owned by the vpc module (`enable_karpenter_discovery`), and the three `aws_ec2_tag` resources are released with `removed { destroy = false }`, so the tags in AWS stay in place. The karpenter module now needs Terraform 1.7 or later.
 - **Budget filter:** the first version rendered the filter as the literal `user:Environment${var.environment}`. It is now built with `format()` and the plan shows `user:Environment$dev`.
 - The budget plan (`budgets-dev.tfplan`, git-ignored, contains the recipient) is 1 to add, 0 to change, 0 to destroy, plus the three state releases. It has not been applied.
+
+## 10. Dev budget record
+
+Applied 2026-12-02 after verifying the saved plan: 1 addition, 0 changes, 0 destructions, three `aws_ec2_tag` entries released with `destroy = false`, filter `user:Environment$dev`, no modification of discovery tags. Result: `Apply complete! Resources: 1 added, 0 changed, 0 destroyed.`
+
+| Check | Result |
+|-------|--------|
+| Budget | `petclinic-dev-monthly`, 100 USD, MONTHLY, COST, cost filter `TagKeyValue = user:Environment$dev` |
+| Alerts | ACTUAL, GREATER_THAN 50, 80 and 100 PERCENT, subscriber type EMAIL (address not recorded here) |
+| Discovery tags | `karpenter.sh/discovery=petclinic-dev` on both public subnets and on `sg-0ed9cac09f3c14613`; that SG is the only security group carrying it. Now owned by the vpc module |
+| Unrelated budget | `Identity-Lab-Monthly-Cost` (25 USD) unchanged |
+| Cost allocation tags | `Environment` and `Project` set to Active at 19:25:46 UTC |
+
+Coverage limits of this budget:
+
+- **Tag-activation delay:** AWS says an activated tag can take up to about 24 hours to show in billing data. Until then the filtered budget shows no spend, so no alert can fire. This delay was not measured here.
+- **No history:** activation applies from that point on. Spend before 2026-12-02 is not tagged for filtering unless a backfill is requested from AWS, which was not done.
+- **Untagged cost is excluded:** the filter counts only cost carrying `Environment=dev`. Resources without tags, some data transfer, the Route 53 hosted zone and anything outside this project are not counted. EBS volumes created by the CSI driver and Karpenter instances are tagged only if their tags propagate; this was not verified.
+- **Alerts only, with a lag:** a budget sends email. It does not stop, scale down or delete anything, and charges can exceed 100 USD. Billing data lags real usage by hours.
+- **Delivery not tested:** budget email delivery has not been confirmed.
+- **Dev only:** the prod budget is wired in `environments/prod` but not planned or applied.
+
+Keeping the budget under Terraform: the recipient is a private input. With no value, `budget_alert_emails` defaults to an empty list and the next plan would **destroy** this budget. Save it once to a git-ignored file, which Terraform loads automatically (run from the repo root; nothing is printed):
+
+```bash
+read -r -p "Budget alert email: " e; case "$e" in ?*@?*.?*) (umask 077; printf 'budget_alert_emails = ["%s"]\n' "$e" > terraform/environments/dev/budget.auto.tfvars); echo saved;; *) echo "not saved: invalid address";; esac; unset e
+```
+
+`*.tfvars` is git-ignored, which covers `budget.auto.tfvars`. Check with `git check-ignore -v terraform/environments/dev/budget.auto.tfvars`.
