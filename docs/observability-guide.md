@@ -47,7 +47,7 @@ Also changed for the applications (local, **uncommitted**; Argo CD reads `main`,
 
 Targets live in `overlays/{dev,prod}/targets.yml` (file service discovery), so `ServiceDown` (`up == 0`) never covers genai or unsupported services. To activate genai, append the example file to `targets.yml` and re-apply.
 
-HTTP histograms were **off** (0 `_bucket` series). `MANAGEMENT_METRICS_DISTRIBUTION_PERCENTILES_HISTOGRAM_HTTP_SERVER_REQUESTS=true` turns them on; p95/p99 panels and `HighLatency` need it.
+HTTP histograms were **off** (0 `_bucket` series). `MANAGEMENT_METRICS_DISTRIBUTION_PERCENTILESHISTOGRAM_HTTP_SERVER_REQUESTS=true` turns them on; p95/p99 panels and `HighLatency` need it.
 
 ### Alerts: one implementation
 

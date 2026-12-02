@@ -126,7 +126,7 @@ def expected_from_kustomize(docs, service, sampling):
                 d["data"].update({
                     "MANAGEMENT_TRACING_EXPORT_ZIPKIN_ENDPOINT": "http://zipkin.tracing:9411/api/v2/spans",
                     "MANAGEMENT_TRACING_SAMPLING_PROBABILITY": sampling,
-                    "MANAGEMENT_METRICS_DISTRIBUTION_PERCENTILES_HISTOGRAM_HTTP_SERVER_REQUESTS": "true"})
+                    "MANAGEMENT_METRICS_DISTRIBUTION_PERCENTILESHISTOGRAM_HTTP_SERVER_REQUESTS": "true"})
         if d["kind"] == "Deployment":
             refs = d["spec"]["template"]["spec"]["containers"][0]["envFrom"]
             assert refs == [{"configMapRef": {"name": old_cm[0]}}], refs
