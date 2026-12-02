@@ -1,10 +1,13 @@
 # Dev ingress for the API Gateway (PETPLAT-30). Spec: docs/technical-spec.md#dns-and-ingress
 #
-# DO NOT apply this file as-is. Two placeholders must be replaced by scripts/render-ingress.sh, which
-# refuses to render when either is missing or invalid:
+# DO NOT apply this file as-is. Three placeholders must be replaced by scripts/render-ingress.sh, which
+# refuses to render when any is missing or invalid:
 #   REPLACE_WITH_VALIDATED_CERTIFICATE_ARN  <- dns_validated_certificate_arn (not dns_certificate_arn,
 #                                              which may still be PENDING_VALIDATION)
 #   REPLACE_WITH_ALB_SECURITY_GROUP_ID      <- alb_sg_id (the vpc module's petclinic-dev-alb-sg)
+#   REPLACE_WITH_WRITE_ALLOW_CIDR           <- the single IPv4 /32 allowed to send write requests (HIGH-001).
+#                                              Kept out of Git: --write-cidr, INGRESS_WRITE_ALLOW_CIDR or the
+#                                              ignored file k8s/base/ingress/write-allow-cidr.local
 #
 # Prerequisites: AWS Load Balancer Controller running, namespace petclinic-dev, and a Service named
 # api-gateway on port 8080 in that namespace (k8s/base/api-gateway, deployed with the Kustomize
@@ -37,10 +40,36 @@ metadata:
     alb.ingress.kubernetes.io/ssl-policy: ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09
     alb.ingress.kubernetes.io/healthcheck-path: /actuator/health
     alb.ingress.kubernetes.io/healthcheck-port: "8080"
+    # HIGH-001: write methods on /api* are accepted only from one allowed source IP (/32). The application has
+    # no authentication, so this is a network restriction, not user authentication. ALB rules are evaluated in
+    # order: (1) allowed IP on /api* is forwarded, (2) any other POST/PUT/PATCH/DELETE on /api* gets 403,
+    # (3) everything else, including all GET/HEAD/OPTIONS reads, falls through to the host rule below.
+    # A rule holds at most 5 condition values: rule 2 uses 1 path + 4 methods, so neither rule has a host condition.
+    alb.ingress.kubernetes.io/actions.allow-api-writes: '{"type":"forward","forwardConfig":{"targetGroups":[{"serviceName":"api-gateway","servicePort":"8080"}]}}'
+    alb.ingress.kubernetes.io/conditions.allow-api-writes: '[{"field":"source-ip","sourceIpConfig":{"values":["REPLACE_WITH_WRITE_ALLOW_CIDR"]}}]'
+    alb.ingress.kubernetes.io/actions.deny-api-writes: '{"type":"fixed-response","fixedResponseConfig":{"contentType":"text/plain","statusCode":"403","messageBody":"Write requests are not allowed from this address"}}'
+    alb.ingress.kubernetes.io/conditions.deny-api-writes: '[{"field":"http-request-method","httpRequestMethodConfig":{"Values":["POST","PUT","PATCH","DELETE"]}}]'
 spec:
   # spec.ingressClassName replaces the deprecated kubernetes.io/ingress.class annotation.
   ingressClassName: alb
   rules:
+    # Order matters: the controller assigns listener-rule priorities in this order.
+    - http:
+        paths:
+          - path: /api*
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: allow-api-writes
+                port:
+                  name: use-annotation
+          - path: /api*
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: deny-api-writes
+                port:
+                  name: use-annotation
     - host: petclinic-dev.godlonlabs.com.ng
       http:
         paths:

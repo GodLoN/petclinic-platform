@@ -63,3 +63,6 @@ tmp/
 
 # Rendered Kubernetes manifests (scripts/render-k8s.sh)
 k8s/.rendered/
+
+# HIGH-001: runtime source-IP allowlist for ingress write requests (never commit)
+k8s/base/ingress/write-allow-cidr.local
