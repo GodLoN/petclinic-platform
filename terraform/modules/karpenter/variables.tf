@@ -29,16 +29,6 @@ variable "oidc_provider_url" {
   type        = string
 }
 
-variable "discovery_subnet_ids" {
-  description = "Subnets Karpenter may launch nodes into. Each receives the karpenter.sh/discovery tag."
-  type        = list(string)
-}
-
-variable "discovery_security_group_id" {
-  description = "The single node security group Karpenter nodes use. Only this group receives the karpenter.sh/discovery tag."
-  type        = string
-}
-
 variable "controller_namespace" {
   description = "Namespace the Karpenter controller runs in. Part of the IRSA subject."
   type        = string

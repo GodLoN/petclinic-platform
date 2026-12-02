@@ -40,7 +40,7 @@ Inspected 2026-12-02 before writing anything:
 | Karpenter manifests | `k8s/base/karpenter/` (values, EC2NodeClass, test pool, default pool, optional Spot copy), `scripts/install-karpenter.sh` |
 | Test workloads | `k8s/base/scaling-test/` (namespace, quota, node-scale), `k8s/base/scaling-test/hpa/` |
 
-Existing Terraform resources modified by the saved plan: **none** (27 additions, 0 changes, 0 destroys). The two subnets and the node security group only gain a tag, through separate `aws_ec2_tag` resources.
+Existing Terraform resources modified by the saved plan: **none** (27 additions, 0 changes, 0 destroys). The two subnets and the node security group only gain a tag (see the correction in section 9: the tags are now owned by the vpc module).
 
 ## 2. Metrics Server
 
@@ -61,7 +61,7 @@ Terraform (`terraform/modules/karpenter/`):
 - **Permissions**, derived from the official CloudFormation template for this release, in three policies. Launch, tag and terminate are limited to resources tagged for this cluster and a NodePool. `iam:PassRole` is limited to the node role and to `ec2.amazonaws.com`. The instance profile is created by Terraform, so no `iam:Create/Tag/Delete*InstanceProfile` is granted. The only IAM read actions are `iam:GetInstanceProfile` on that one profile and `iam:ListInstanceProfiles`, which the official template also grants. Describe actions are `Resource: *` because EC2 does not support narrower scoping, bounded by the region condition. No `ec2:*`, and none of the old tutorial policies (`KarpenterControllerPolicy-*`, `iam:CreateServiceLinkedRole`, and similar).
 - **Node role** `petclinic-dev-karpenter-node-role` (EKS worker, CNI, ECR pull-only, SSM core), **instance profile** `petclinic-dev-karpenter-node-profile`, and an **EKS access entry** of type `EC2_LINUX` for the node role. The cluster mode is `API_AND_CONFIG_MAP`, so no aws-auth edit is needed.
 - **Interruption queue** `petclinic-dev-karpenter-interruption` (SSE on, 300 s retention). Four EventBridge rules with targets: health event, Spot interruption warning, rebalance recommendation, instance state change. The queue policy allows only `events.amazonaws.com`, only `sqs:SendMessage`, and only with `aws:SourceArn` equal to those four rules. A second statement denies non-TLS access.
-- **Discovery tags** `karpenter.sh/discovery=petclinic-dev` on the two public subnets and on the node security group only. The cluster, RDS and ALB groups are not tagged, so the selector cannot match them.
+- **Discovery tags** `karpenter.sh/discovery=petclinic-dev` on the two public subnets and on the node security group only, set by the vpc module (`enable_karpenter_discovery = true`). The cluster, RDS and ALB groups are not tagged, so the selector cannot match them.
 - Outputs: `karpenter_role_arn`, `karpenter_queue_name`, `karpenter_instance_profile_name`, plus the node role, queue ARN and discovery tag key and value.
 
 Cluster side (`k8s/base/karpenter/`):
@@ -162,3 +162,9 @@ Problems and observations, stated plainly:
 - `ebs-csi-controller` showed 5 restarts and one `ebs-csi-node` 1 restart. These are older than this work and were not investigated.
 - Timings on a loaded workstation are indicative: the 31 to 33 s node-ready figure is from cluster-side timestamps, the 22 to 90 s polling gaps are not.
 - Not done: budgets (waiting for the recipient), tag activation, the default pool, Spot, prod, and any Prometheus alert or dashboard for these components.
+
+### Corrections found while planning budgets (2026-12-02)
+
+- **Tag ownership:** the first design added the discovery tags with `aws_ec2_tag`. After apply, a plan showed the owning `aws_subnet` and `aws_security_group` resources would remove those tags again (4 in-place changes). The plan was not applied. The tags are now owned by the vpc module (`enable_karpenter_discovery`), and the three `aws_ec2_tag` resources are released with `removed { destroy = false }`, so the tags in AWS stay in place. The karpenter module now needs Terraform 1.7 or later.
+- **Budget filter:** the first version rendered the filter as the literal `user:Environment${var.environment}`. It is now built with `format()` and the plan shows `user:Environment$dev`.
+- The budget plan (`budgets-dev.tfplan`, git-ignored, contains the recipient) is 1 to add, 0 to change, 0 to destroy, plus the three state releases. It has not been applied.

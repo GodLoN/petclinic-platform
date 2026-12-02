@@ -11,11 +11,12 @@ locals {
 module "vpc" {
   source = "../../modules/vpc"
 
-  project             = var.project
-  environment         = var.environment
-  vpc_cidr            = "10.0.0.0/16"
-  public_subnet_cidrs = ["10.0.1.0/24", "10.0.2.0/24"]
-  availability_zones  = ["eu-central-1a", "eu-central-1b"]
+  project                    = var.project
+  environment                = var.environment
+  vpc_cidr                   = "10.0.0.0/16"
+  public_subnet_cidrs        = ["10.0.1.0/24", "10.0.2.0/24"]
+  enable_karpenter_discovery = true
+  availability_zones         = ["eu-central-1a", "eu-central-1b"]
 }
 
 # Identity running Terraform. Gets cluster-admin through an EKS access entry.
@@ -185,7 +186,4 @@ module "karpenter" {
   cluster_name      = module.eks.cluster_name
   oidc_provider_arn = module.eks.oidc_provider_arn
   oidc_provider_url = module.eks.oidc_provider_url
-
-  discovery_subnet_ids        = module.vpc.public_subnet_ids
-  discovery_security_group_id = module.vpc.eks_node_sg_id
 }

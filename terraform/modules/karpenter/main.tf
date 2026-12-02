@@ -398,20 +398,24 @@ resource "aws_sqs_queue_policy" "interruption" {
 }
 
 # ---------------------------------------------------------------------------
-# Discovery tags. Added to existing subnets and to the ONE node security group, so the EC2NodeClass
-# selectors cannot match the cluster SG, the RDS SG, the ALB SG or any other group.
+# Discovery tags (karpenter.sh/discovery=<cluster>) live on the subnets and on the ONE node security group
+# and are owned by the vpc module (enable_karpenter_discovery), because aws_ec2_tag next to the owning
+# aws_subnet / aws_security_group resource is seen as drift and removed by the owner. The earlier
+# aws_ec2_tag resources are released from state without touching AWS.
 # ---------------------------------------------------------------------------
 
-resource "aws_ec2_tag" "subnet" {
-  count = length(var.discovery_subnet_ids)
+removed {
+  from = aws_ec2_tag.subnet
 
-  resource_id = var.discovery_subnet_ids[count.index]
-  key         = "karpenter.sh/discovery"
-  value       = var.cluster_name
+  lifecycle {
+    destroy = false
+  }
 }
 
-resource "aws_ec2_tag" "security_group" {
-  resource_id = var.discovery_security_group_id
-  key         = "karpenter.sh/discovery"
-  value       = var.cluster_name
+removed {
+  from = aws_ec2_tag.security_group
+
+  lifecycle {
+    destroy = false
+  }
 }

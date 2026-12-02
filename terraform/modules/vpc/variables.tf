@@ -49,3 +49,9 @@ variable "tags" {
   type        = map(string)
   default     = {}
 }
+
+variable "enable_karpenter_discovery" {
+  description = "Tag the public subnets and the EKS node security group (only) with karpenter.sh/discovery=<project>-<environment> so Karpenter EC2NodeClass selectors can find them"
+  type        = bool
+  default     = false
+}

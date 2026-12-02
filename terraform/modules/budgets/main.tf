@@ -29,7 +29,7 @@ resource "aws_budgets_budget" "monthly" {
     for_each = var.filter_by_environment_tag ? [1] : []
     content {
       name   = "TagKeyValue"
-      values = ["user:Environment$${var.environment}"]
+      values = [format("user:Environment$%s", var.environment)]
     }
   }
 

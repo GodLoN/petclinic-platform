@@ -6,6 +6,10 @@ locals {
   name_prefix = "${var.project}-${var.environment}"
   cluster_tag = "kubernetes.io/cluster/${local.name_prefix}"
 
+  karpenter_discovery_tags = var.enable_karpenter_discovery ? {
+    "karpenter.sh/discovery" = local.name_prefix
+  } : {}
+
   common_tags = merge(
     {
       Project     = var.project
@@ -50,7 +54,7 @@ resource "aws_subnet" "public" {
     Name                     = "${local.name_prefix}-public-${var.availability_zones[count.index]}"
     (local.cluster_tag)      = "shared"
     "kubernetes.io/role/elb" = "1"
-  })
+  }, local.karpenter_discovery_tags)
 }
 
 resource "aws_route_table" "public" {
@@ -98,7 +102,7 @@ resource "aws_security_group" "eks_node" {
 
   tags = merge(local.common_tags, {
     Name = "${local.name_prefix}-eks-node-sg"
-  })
+  }, local.karpenter_discovery_tags)
 }
 
 resource "aws_security_group" "rds" {
