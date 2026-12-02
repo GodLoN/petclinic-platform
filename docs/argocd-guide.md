@@ -1,6 +1,6 @@
 # Argo CD guide
 
-**Last Updated:** 2026-12-01
+**Last Updated:** 2026-12-02
 
 **Purpose:** Install Argo CD, hand the seven dev Helm releases over to it, and operate the GitOps loop (PETPLAT-112 to 116).
 
@@ -20,19 +20,26 @@
 
 ## Status
 
-**Prepared. Argo CD is not installed**, and nothing in the cluster was changed.
+**Active in dev.** Argo CD v3.6.3 runs in namespace `argocd` on a fourth node and manages the seven dev services with auto-sync (prune and self-heal). GenAI and prod are not activated. Results of the activation on 2026-12-01 and 2026-12-02:
 
-| Check (2026-12-01) | Result |
-|--------------------|--------|
-| Kustomize build; 16 Applications and 2 AppProjects against the vendored CRD schemas | Passed (offline) |
-| RBAC policy with `argocd` v3.6.3: 13 allow and deny cases | As expected |
-| Seven rendered dev Applications, images held, against the Helm release manifests and live objects | No differences in the manifests; every rendered field matches live |
-| Same, holds removed | Only the service image changes, plus `build-rds-truststore` in the three database services. Configuration, checksum, probes, database TLS settings and startup dependencies unchanged |
-| Config source | The pin `323993c` equals `main` of the config repository. Application sources differ from `v1.0.0` only in two version numbers in `pom.xml` and the CI workflow |
-| Local run of the upgraded Config Server and Discovery jars (laptop, not the ARM64 images) | Config Server served the pinned commit for six service profiles; Discovery fetched from it and reported `UP` |
-| Server-side checks of Application and AppProject objects | **Not possible** until the CRDs are installed |
+| Step | Result |
+|------|--------|
+| Capacity | Dev node group desired size 3 to 4 through a saved Terraform plan (only the desired size changed). The fourth node was Ready with 1490Mi allocatable memory free; Argo's four pods run there |
+| Install | `kubectl apply -k k8s/argocd --server-side`, no `--force-conflicts`; all components Ready, 0 restarts |
+| Adoption, images held | Seven Applications Synced and Healthy. Diff before each sync: only the tracking annotation and the removed `petclinic.io/rendered` label. Pod, Deployment `.spec` and Service `.spec` (including ClusterIP) identical to the pre-install snapshot, no restarts |
+| Observation | Deployment generation went up by one on adoption (for example 2 to 3) with an identical spec, no new ReplicaSet and the same revision. The change comes from the apply, not from a pod template change |
+| Image release (`347f2d7`) | One service at a time in the order config-server, discovery-server, customers, visits, vets, admin, api-gateway. Each: diff showed only the image, sync, rollout Ready, 0 restarts, no OOM, no Pending pods. After each, public checks passed: `/` 200, 10 owners, 6 vets, 4 visits for pets 7 and 8 |
+| Log findings | Only dropped Zipkin spans (no tracing server is deployed); startup-probe warnings while a pod boots |
+| Auto-sync | Holds removed (no `image.digest` parameter in any Application) and Applications applied with auto-sync; all seven Synced and Healthy |
+| GitOps test | Annotation added to `helm-values/admin-server.yaml` (`3bdf0b7`), pushed 01:53, new pod Ready 01:58 (about 4.5 minutes). Revert `a9fa3fd` pushed 03:00, annotation gone and pod Ready 03:04 (about 4 minutes). Both under the 10-minute target; most of the time is the polling interval |
 
-The new images have not run in EKS. Database connections, Eureka registration with the `docker` profile and memory use are verified only during the rollout.
+Still open: set the admin and developer passwords and delete `argocd-initial-admin-secret` (see the install procedure); the admin UI through `kubectl port-forward` was not exercised.
+
+### After the handover
+
+- **Stop all Helm operations on these services.** Argo CD owns the objects. `helm upgrade`, `rollback` or `uninstall` would fight Argo or delete live resources.
+- The Helm release records (secrets `sh.helm.release.v1.*`) and the Helm ownership annotations are retained and untouched. Argo does not use them.
+- Registry and database host are not in Git. They are injected by `scripts/render-argocd-apps.sh` into the gitignored `k8s/.rendered/argocd/dev/`. **A change to an Application definition (not to the chart or values on `main`) needs a new render and `kubectl apply -f k8s/.rendered/argocd/dev/`.**
 
 ## Layout and decisions
 
