@@ -232,3 +232,17 @@ Use `kubectl port-forward` in a second terminal for each UI/API; everything bind
 - Fluent Bit offsets live in an emptyDir: a new Fluent Bit pod re-reads from the tail of current files, so a brief gap is possible. Buffering is capped at 5MB in memory, retries at 5, and kubelet owns file rotation.
 - Fluent Bit ships all namespaces, including kube-system. Logs from the `monitoring` stack are small; nothing is excluded except Fluent Bit itself.
 - Prod overlay builds but is untested; prod namespace, ArgoCD manual sync and its targets still need the prod cluster.
+
+## 8. Activation record (2026-12-02)
+
+- Stack applied from `overlays/dev`; 3 PVCs Bound on `ebs-gp3` (CSI provisioning and encryption worked); all pods Ready on 5 nodes.
+- Prometheus: 14 targets up (4 petclinic services, 5 cAdvisor, kube-state-metrics, prometheus, alertmanager, loki); 5 rules `health: ok`; Alertmanager connected. Loki: 2 rules `ok`; logs carry `namespace`, `pod`, `container`, `service`.
+- Grafana: data sources `prometheus` and `loki` provisioned with those UIDs; dashboard provisioning ran without errors (UI check is yours: needs your login).
+- Histograms: about 414 bucket series per service, p95 computed. Traces: 60 of 60 `/api/` traces in Zipkin span api-gateway and a domain service, with database spans, and `ConnectException` no longer appears.
+- **Incident during activation:** the first push used `MANAGEMENT_METRICS_DISTRIBUTION_PERCENTILES_HISTOGRAM_HTTP_SERVER_REQUESTS`. Spring bound it to `percentiles.histogram` (a `double[]`), so api-gateway, customers, visits and vets crash-looped on start for about 20 minutes (dev only). The correct variable for `percentiles-histogram` is `..._PERCENTILESHISTOGRAM_HTTP_SERVER_REQUESTS` (fixed in c1689af). The new alerts fired for real (ServiceDown, PodRestartLoop) and produced real emails.
+- Fluent Bit now drops the `time` key and sends raw lines (`Drop_Single_Key Raw`).
+- 100% dev sampling also traces health probes and Prometheus scrapes; filter on `uri` containing `/api/` in Zipkin.
+- Grafana dashboards, Loki logs and Zipkin were checked in the browser by the operator (screenshots kept in the submission repository).
+- **Email delivery: not verified.** A test alert (`TestAlert`, 14:34 UTC) was sent and Alertmanager reported 0 failed email notifications, but receipt in the recipient mailbox has not been confirmed.
+- **Still pending:** genai-service (workload absent, target prepared but not loaded), the prod overlay (builds, never deployed), and Slack (optional, not configured).
+
