@@ -1,0 +1,26 @@
+# Metrics Server v0.9.1 (supports Kubernetes 1.34+; cluster is 1.37). The upstream release manifest is
+# vendored unchanged in components.yaml (sha256 in README.md); only the patch below differs.
+# Image registry.k8s.io/metrics-server/metrics-server:v0.9.1 is a multi-arch image that includes arm64.
+# Kubelet TLS is VERIFIED: no --kubelet-insecure-tls (EKS kubelets use serverTLSBootstrap certificates
+# signed by the cluster CA). See docs/scaling-guide.md for the exception procedure if verification fails.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - components.yaml
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: petclinic
+    includeSelectors: false
+patches:
+  - target:
+      kind: Deployment
+      name: metrics-server
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/resources
+        value:
+          requests:
+            cpu: 50m
+            memory: 100Mi
+          limits:
+            memory: 200Mi

@@ -50,3 +50,10 @@ variable "github_app_subject_prefix" {
   # GodLoN/spring-petclinic-microservices with its numeric owner and repository IDs.
   default = "repo:GodLoN@67719269/spring-petclinic-microservices@1453967487"
 }
+
+variable "budget_alert_emails" {
+  description = "Budget alert recipients. Supply privately via TF_VAR_budget_alert_emails (JSON list); never commit. Empty creates no budget."
+  type        = list(string)
+  default     = []
+  sensitive   = true
+}

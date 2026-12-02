@@ -43,3 +43,10 @@ variable "alb_name" {
   type        = string
   default     = ""
 }
+
+variable "budget_alert_emails" {
+  description = "Budget alert recipients. Supply privately via TF_VAR_budget_alert_emails (JSON list); never commit. Empty creates no budget."
+  type        = list(string)
+  default     = []
+  sensitive   = true
+}

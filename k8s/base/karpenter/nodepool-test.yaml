@@ -1,0 +1,45 @@
+# Test pool: tainted, so nothing schedules here unless it tolerates the taint AND selects the label.
+# Hard ceiling: 4 vCPU / 4Gi of node capacity = at most two t4g.small instances.
+apiVersion: karpenter.sh/v1
+kind: NodePool
+metadata:
+  name: scaling-test
+  labels:
+    app.kubernetes.io/name: karpenter-nodepool
+    app.kubernetes.io/part-of: petclinic
+spec:
+  template:
+    metadata:
+      labels:
+        petclinic.io/pool: scaling-test
+    spec:
+      nodeClassRef:
+        group: karpenter.k8s.aws
+        kind: EC2NodeClass
+        name: default
+      taints:
+        - key: petclinic.io/pool
+          value: scaling-test
+          effect: NoSchedule
+      requirements:
+        - key: kubernetes.io/arch
+          operator: In
+          values: ["arm64"]
+        - key: kubernetes.io/os
+          operator: In
+          values: ["linux"]
+        - key: karpenter.sh/capacity-type
+          operator: In
+          values: ["on-demand"]
+        - key: node.kubernetes.io/instance-type
+          operator: In
+          values: ["t4g.small"]
+      expireAfter: 24h
+  limits:
+    cpu: "4"
+    memory: 4Gi
+  disruption:
+    consolidationPolicy: WhenEmptyOrUnderutilized
+    consolidateAfter: 30s
+    budgets:
+      - nodes: "1"

@@ -1,0 +1,18 @@
+# Helm values for oci://public.ecr.aws/karpenter/karpenter --version 1.15.3 (dev).
+# Per-install values (cluster name, queue, role ARN) are passed by scripts/install-karpenter.sh from Terraform outputs.
+replicas: 1                       # dev capacity is tight; two replicas need two more memory slots
+nodeSelector:                     # controller runs on the managed node group, never on Karpenter nodes
+  kubernetes.io/os: linux
+  eks.amazonaws.com/nodegroup: petclinic-dev-nodes
+# The chart's default affinity also refuses nodes that carry a karpenter.sh/nodepool label.
+controller:
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 512Mi
+settings:
+  featureGates:
+    spotToSpotConsolidation: false
+logLevel: info

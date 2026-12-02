@@ -177,3 +177,18 @@ output "github_actions_trusted_subject" {
   description = "The single GitHub OIDC subject allowed to assume the CI role"
   value       = module.github_oidc.trusted_subject
 }
+
+output "karpenter_role_arn" {
+  description = "Karpenter controller IRSA role ARN"
+  value       = module.karpenter.karpenter_role_arn
+}
+
+output "karpenter_queue_name" {
+  description = "Karpenter interruption queue name"
+  value       = module.karpenter.karpenter_queue_name
+}
+
+output "karpenter_instance_profile_name" {
+  description = "Instance profile for the EC2NodeClass"
+  value       = module.karpenter.karpenter_instance_profile_name
+}

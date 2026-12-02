@@ -157,3 +157,18 @@ output "eso_role_arn" {
   description = "IRSA role ARN for the External Secrets Operator service account"
   value       = module.eso.role_arn
 }
+
+output "karpenter_role_arn" {
+  description = "Karpenter controller IRSA role ARN"
+  value       = module.karpenter.karpenter_role_arn
+}
+
+output "karpenter_queue_name" {
+  description = "Karpenter interruption queue name"
+  value       = module.karpenter.karpenter_queue_name
+}
+
+output "karpenter_instance_profile_name" {
+  description = "Instance profile for the EC2NodeClass"
+  value       = module.karpenter.karpenter_instance_profile_name
+}

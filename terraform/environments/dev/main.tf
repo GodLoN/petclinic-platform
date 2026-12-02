@@ -164,3 +164,28 @@ module "github_oidc" {
   github_branch         = "main"
   ecr_repository_arns   = values(module.ecr.repository_arns)
 }
+
+# Monthly cost budget with ACTUAL-spend alerts at 50/80/100 percent. Notifies only; it does not stop resources.
+module "budgets" {
+  source = "../../modules/budgets"
+
+  project      = var.project
+  environment  = var.environment
+  alert_emails = var.budget_alert_emails
+}
+
+# Karpenter AWS resources (controller IRSA role, node role/profile, access entry, interruption queue,
+# discovery tags). The controller and NodePools are installed from k8s/base/karpenter/ (docs/scaling-guide.md).
+module "karpenter" {
+  source = "../../modules/karpenter"
+
+  project     = var.project
+  environment = var.environment
+
+  cluster_name      = module.eks.cluster_name
+  oidc_provider_arn = module.eks.oidc_provider_arn
+  oidc_provider_url = module.eks.oidc_provider_url
+
+  discovery_subnet_ids        = module.vpc.public_subnet_ids
+  discovery_security_group_id = module.vpc.eks_node_sg_id
+}

@@ -1,0 +1,36 @@
+# EC2NodeClass for dev. Uses the Terraform-created instance profile (spec.instanceProfile), so the
+# controller needs no iam:Create/Delete*InstanceProfile permissions. EC2 nodes join via the EKS access entry.
+apiVersion: karpenter.k8s.aws/v1
+kind: EC2NodeClass
+metadata:
+  name: default
+  labels:
+    app.kubernetes.io/name: karpenter-nodeclass
+    app.kubernetes.io/part-of: petclinic
+spec:
+  instanceProfile: petclinic-dev-karpenter-node-profile
+  # Pinned AL2023 ARM64 EKS 1.37 image (same release family as the managed nodes). Bump deliberately;
+  # do not use al2023@latest, which rolls nodes through drift when AWS publishes a new AMI.
+  amiSelectorTerms:
+    - alias: al2023@v20261119
+  subnetSelectorTerms:
+    - tags:
+        karpenter.sh/discovery: petclinic-dev
+  securityGroupSelectorTerms:
+    - tags:
+        karpenter.sh/discovery: petclinic-dev
+  blockDeviceMappings:
+    - deviceName: /dev/xvda
+      ebs:
+        volumeSize: 20Gi
+        volumeType: gp3
+        encrypted: true
+        deleteOnTermination: true
+  metadataOptions:
+    httpEndpoint: enabled
+    httpTokens: required
+    httpPutResponseHopLimit: 2
+  tags:
+    Project: petclinic
+    Environment: dev
+    ManagedBy: karpenter

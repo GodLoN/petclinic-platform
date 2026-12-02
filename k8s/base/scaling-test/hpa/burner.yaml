@@ -1,0 +1,50 @@
+# HPA test workload: a deliberate CPU burner (busy loop) capped by its own limit. At 200m usage against a 100m
+# request it runs at about 200 percent utilisation, so a 50 percent target drives the HPA to its maximum of 3.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hpa-burner
+  namespace: scaling-test
+  labels:
+    app.kubernetes.io/name: hpa-burner
+    app.kubernetes.io/part-of: petclinic
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: hpa-burner
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: hpa-burner
+        app.kubernetes.io/part-of: petclinic
+    spec:
+      nodeSelector:
+        petclinic.io/pool: scaling-test
+      tolerations:
+        - key: petclinic.io/pool
+          operator: Equal
+          value: scaling-test
+          effect: NoSchedule
+      terminationGracePeriodSeconds: 0
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: burn
+          image: public.ecr.aws/docker/library/busybox:1.37
+          command: ["sh", "-c", "while :; do :; done"]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 16Mi
+            limits:
+              cpu: 200m
+              memory: 32Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            readOnlyRootFilesystem: true
