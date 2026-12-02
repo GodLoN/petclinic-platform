@@ -35,6 +35,9 @@ config: {} # non-secret environment variables, rendered into ConfigMap {service}
 env: [] # extra literal env entries (service files only: lists are replaced, not merged)
 secrets: [] # [{name, secretName, key, optional?}] rendered as secretKeyRef. References only
 
+tracing:
+  samplingProbability: 0.1 # fraction of requests traced. Dev overrides it to 1.0 (demo). Used by services that reference it in config
+
 database:
   enabled: false # adds the RDS CA mount and the truststore init container
   host: "" # run time only. Must start with petclinic-{environment}-mysql.

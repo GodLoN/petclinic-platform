@@ -1,0 +1,10 @@
+# Dev: Prometheus 7d / 10Gi, Loki 7d / 10Gi (the base defaults), four verified scrape targets.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+configMapGenerator:
+  - name: prometheus-targets
+    namespace: monitoring
+    behavior: replace
+    files: [targets.yml=targets.yml]

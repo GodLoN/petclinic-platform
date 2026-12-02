@@ -12,6 +12,9 @@ strategy:
   rollingUpdate:
     maxSurge: 0
     maxUnavailable: 1
+# Demo sampling: trace every request. Prod keeps the chart default (0.1).
+tracing:
+  samplingProbability: 1.0
 rdsCa:
   configMapName: rds-ca-9779bd495h
 # Dev image per service: a digest (the manual v1.0.0 push) until CI builds that service, then a tag

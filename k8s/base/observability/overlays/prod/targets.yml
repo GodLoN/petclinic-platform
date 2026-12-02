@@ -1,0 +1,12 @@
+# Services that serve /actuator/prometheus (same services as dev; re-verify on the released image).
+# NOT listed: config-server (path returns Config Server JSON, not metrics), discovery-server and
+# admin-server (404: no micrometer-registry-prometheus). genai-service: workload absent in dev; see
+# genai-target.example.yml.
+- targets: ["api-gateway.petclinic-prod.svc:8080"]
+  labels: {service: api-gateway}
+- targets: ["customers-service.petclinic-prod.svc:8081"]
+  labels: {service: customers-service}
+- targets: ["visits-service.petclinic-prod.svc:8082"]
+  labels: {service: visits-service}
+- targets: ["vets-service.petclinic-prod.svc:8083"]
+  labels: {service: vets-service}

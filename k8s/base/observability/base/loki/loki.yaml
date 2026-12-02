@@ -1,0 +1,52 @@
+auth_enabled: false
+server:
+  http_listen_port: 3100
+  grpc_listen_port: 9096
+  log_level: warn
+common:
+  instance_addr: 127.0.0.1
+  path_prefix: /loki
+  replication_factor: 1
+  ring:
+    kvstore:
+      store: inmemory
+  storage:
+    filesystem:
+      chunks_directory: /loki/chunks
+      rules_directory: /loki/rules
+schema_config:
+  configs:
+    - from: "2024-01-01"
+      store: tsdb
+      object_store: filesystem
+      schema: v13
+      index:
+        prefix: index_
+        period: 24h
+# Retention itself comes from the -store.retention flag set per environment.
+compactor:
+  working_directory: /loki/compactor
+  retention_enabled: true
+  delete_request_store: filesystem
+  retention_delete_delay: 2h
+limits_config:
+  reject_old_samples: true
+  reject_old_samples_max_age: 24h
+  ingestion_rate_mb: 4
+  ingestion_burst_size_mb: 8
+  max_global_streams_per_user: 5000
+ruler:
+  alertmanager_url: http://alertmanager.monitoring.svc:9093
+  enable_api: true
+  evaluation_interval: 1m
+  rule_path: /tmp/loki-rules
+  storage:
+    type: local
+    local:
+      # <directory>/<tenant>/<file>: with auth disabled the tenant is "fake".
+      directory: /etc/loki/rules
+  ring:
+    kvstore:
+      store: inmemory
+analytics:
+  reporting_enabled: false

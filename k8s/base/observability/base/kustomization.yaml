@@ -1,0 +1,59 @@
+# Observability stack (PETPLAT-55..60, 103): shared base. NOT a deployment entry point and NOT
+# referenced from k8s/base/kustomization.yaml (that one is the application stack).
+# Deploy with:  kubectl apply -k k8s/base/observability/overlays/dev   (or overlays/prod)
+# Secrets grafana-admin and alertmanager-config are created first by scripts/create-observability-secrets.sh (not in Git).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespaces.yaml
+  - storageclass.yaml
+  - prometheus/rbac.yaml
+  - prometheus/statefulset.yaml
+  - alertmanager/alertmanager.yaml
+  - loki/statefulset.yaml
+  - fluent-bit/fluent-bit.yaml
+  - kube-state-metrics/kube-state-metrics.yaml
+  - grafana/grafana.yaml
+  - zipkin/zipkin.yaml
+
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: petclinic
+      app.kubernetes.io/managed-by: kustomize
+    includeSelectors: false
+    includeTemplates: true
+
+configMapGenerator:
+  - name: prometheus-config
+    namespace: monitoring
+    files: [prometheus.yml=prometheus/prometheus.yml]
+  - name: prometheus-rules
+    namespace: monitoring
+    files: [petclinic.yml=prometheus/rules.yml]
+  - name: prometheus-targets
+    namespace: monitoring
+    files: [targets.yml=prometheus/targets-placeholder.yml]
+  - name: loki-config
+    namespace: monitoring
+    files: [loki.yaml=loki/loki.yaml]
+  - name: loki-rules
+    namespace: monitoring
+    files: [rules.yaml=loki/rules.yaml]
+  - name: fluent-bit-config
+    namespace: monitoring
+    files: [fluent-bit.conf=fluent-bit/fluent-bit.conf]
+  - name: grafana-datasources
+    namespace: monitoring
+    files: [datasources.yaml=grafana/datasources.yaml]
+  - name: grafana-dashboard-provider
+    namespace: monitoring
+    files: [dashboards.yaml=grafana/dashboard-provider.yaml]
+  # No hash suffix: Grafana re-reads the files every 30s, so a dashboard edit needs no pod restart.
+  - name: grafana-dashboards
+    namespace: monitoring
+    files:
+      - grafana-dashboards/overview.json
+      - grafana-dashboards/service.json
+      - grafana-dashboards/jvm.json
+    options:
+      disableNameSuffixHash: true

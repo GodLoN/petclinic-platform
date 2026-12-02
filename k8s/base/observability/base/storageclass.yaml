@@ -1,0 +1,16 @@
+# Cluster-scoped. The cluster only has the in-tree "gp2" class (kubernetes.io/aws-ebs). The EBS CSI
+# driver and its IRSA role already exist, so use the CSI provisioner directly, with gp3 and encryption.
+# WaitForFirstConsumer: the volume is created in the AZ of the node the pod is scheduled to.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: ebs-gp3
+  labels:
+    app.kubernetes.io/name: ebs-gp3
+provisioner: ebs.csi.aws.com
+volumeBindingMode: WaitForFirstConsumer
+allowVolumeExpansion: true
+reclaimPolicy: Delete
+parameters:
+  type: gp3
+  encrypted: "true"

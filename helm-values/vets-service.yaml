@@ -13,6 +13,12 @@ config:
   CONFIG_SERVER_URL: http://config-server:8888
   # Overrides the config repository, which exposes every actuator endpoint.
   MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: health,info,metrics,prometheus
+  # Spring Boot 4.0.10 (spring-boot-zipkin): management.tracing.export.zipkin.endpoint. The config repository's
+  # docker profile points it at tracing-server:9411, which does not exist here. Env beats the config server.
+  MANAGEMENT_TRACING_EXPORT_ZIPKIN_ENDPOINT: http://zipkin.tracing:9411/api/v2/spans
+  MANAGEMENT_TRACING_SAMPLING_PROBABILITY: "{{ .Values.tracing.samplingProbability }}"
+  # Buckets for p95/p99 (histogram_quantile). Off by default in Micrometer.
+  MANAGEMENT_METRICS_DISTRIBUTION_PERCENTILES_HISTOGRAM_HTTP_SERVER_REQUESTS: "true"
   # Overrides the mysql profile. Verified TLS to RDS. database.host is supplied at run time.
   SPRING_DATASOURCE_URL: "jdbc:mysql://{{ .Values.database.host }}:3306/petclinic?sslMode=VERIFY_IDENTITY&trustCertificateKeyStoreUrl=file:/etc/rds-tls/truststore.p12&trustCertificateKeyStoreType=PKCS12&trustCertificateKeyStorePassword=changeit&fallbackToSystemTrustStore=false"
   # The schema and seed data already exist. Never initialise or alter them.

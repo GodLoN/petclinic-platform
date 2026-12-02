@@ -1,0 +1,61 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - /etc/prometheus/rules/*.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager.monitoring.svc:9093"]
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  - job_name: alertmanager
+    static_configs:
+      - targets: ["alertmanager.monitoring.svc:9093"]
+
+  - job_name: loki
+    static_configs:
+      - targets: ["loki.monitoring.svc:3100"]
+
+  # Pod status and restart counters (PodRestartLoop).
+  - job_name: kube-state-metrics
+    static_configs:
+      - targets: ["kube-state-metrics.monitoring.svc:8080"]
+
+  # Container memory (HighMemoryUsage), read from each kubelet. Needs nodes/metrics RBAC only.
+  # The kubelet serving certificate is not verifiable here, hence insecure_skip_verify (in-VPC traffic).
+  - job_name: cadvisor
+    scheme: https
+    metrics_path: /metrics/cadvisor
+    authorization:
+      credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+    tls_config:
+      insecure_skip_verify: true
+    kubernetes_sd_configs:
+      - role: node
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_node_address_InternalIP]
+        target_label: __address__
+        replacement: "${1}:10250"
+      - source_labels: [__meta_kubernetes_node_name]
+        target_label: node
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        regex: container_(memory_working_set_bytes|spec_memory_limit_bytes|cpu_usage_seconds_total)
+        action: keep
+      - source_labels: [container]
+        regex: ""
+        action: drop
+
+  # Application services. Targets come from the per-environment file in ConfigMap prometheus-targets,
+  # so only services that really serve /actuator/prometheus are listed.
+  - job_name: petclinic
+    metrics_path: /actuator/prometheus
+    file_sd_configs:
+      - files: ["/etc/prometheus/targets/targets.yml"]

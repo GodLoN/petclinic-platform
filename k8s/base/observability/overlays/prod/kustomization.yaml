@@ -1,0 +1,34 @@
+# Prod (prepared, not deployed): Prometheus 15d / 50Gi, Loki 30d / 50Gi.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+configMapGenerator:
+  - name: prometheus-targets
+    namespace: monitoring
+    behavior: replace
+    files: [targets.yml=targets.yml]
+patches:
+  - target: {kind: StatefulSet, name: prometheus}
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/args
+        value:
+          - --config.file=/etc/prometheus/prometheus.yml
+          - --storage.tsdb.path=/prometheus
+          - --storage.tsdb.retention.time=15d
+          - --storage.tsdb.retention.size=40GB
+          - --web.listen-address=:9090
+      - op: replace
+        path: /spec/volumeClaimTemplates/0/spec/resources/requests/storage
+        value: 50Gi
+  - target: {kind: StatefulSet, name: loki}
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/args
+        value:
+          - -config.file=/etc/loki/loki.yaml
+          - -store.retention=720h
+      - op: replace
+        path: /spec/volumeClaimTemplates/0/spec/resources/requests/storage
+        value: 50Gi

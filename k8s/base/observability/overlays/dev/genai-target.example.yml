@@ -1,0 +1,4 @@
+# PREPARED, NOT LOADED. genai-service is not deployed, so a target would show up==0 and fire ServiceDown.
+# When the workload is running: append this to targets.yml in the overlay and re-apply.
+- targets: ["genai-service.petclinic-dev.svc:8084"]
+  labels: {service: genai-service}

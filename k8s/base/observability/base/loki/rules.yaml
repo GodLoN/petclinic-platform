@@ -1,0 +1,19 @@
+groups:
+  - name: petclinic-logs
+    rules:
+      - alert: LogErrorSpike
+        expr: sum by (namespace) (rate({namespace=~"petclinic-.*"} |= "ERROR" [5m])) > 0.5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.namespace }}: more than 0.5 ERROR log lines per second"
+      # OutOfMemoryError only appears in logs when the JVM survives to write it. A container killed by
+      # the kernel (OOMKilled) shows up as a restart (PodRestartLoop) instead.
+      - alert: JVMOutOfMemory
+        expr: sum by (namespace) (count_over_time({namespace=~"petclinic-.*"} |= "OutOfMemoryError" [5m])) > 0
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.namespace }}: OutOfMemoryError in application logs"

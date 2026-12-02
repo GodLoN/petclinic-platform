@@ -103,7 +103,10 @@ def diff_paths(want, got, path=""):
     return [] if want == got else [f"{path}: expected {want!r}, got {got!r}"]
 
 
-def expected_from_kustomize(docs, service):
+TRACED = {"api-gateway", "customers-service", "visits-service", "vets-service", "genai-service"}
+
+
+def expected_from_kustomize(docs, service, sampling):
     """Apply ONLY the explained packaging differences to the Kustomize objects of one service."""
     mine = [copy.deepcopy(d) for d in docs
             if d["metadata"].get("labels", {}).get("app.kubernetes.io/name") == service]
@@ -119,6 +122,11 @@ def expected_from_kustomize(docs, service):
                 item["app.kubernetes.io/managed-by"] = "Helm"            # D2 owner label
         if d["kind"] == "ConfigMap":
             d["metadata"]["name"] = f"{service}-config"                  # D3 stable ConfigMap name
+            if service in TRACED:                                        # D7 observability settings (PETPLAT-57/60)
+                d["data"].update({
+                    "MANAGEMENT_TRACING_EXPORT_ZIPKIN_ENDPOINT": "http://zipkin.tracing:9411/api/v2/spans",
+                    "MANAGEMENT_TRACING_SAMPLING_PROBABILITY": sampling,
+                    "MANAGEMENT_METRICS_DISTRIBUTION_PERCENTILES_HISTOGRAM_HTTP_SERVER_REQUESTS": "true"})
         if d["kind"] == "Deployment":
             refs = d["spec"]["template"]["spec"]["containers"][0]["envFrom"]
             assert refs == [{"configMapRef": {"name": old_cm[0]}}], refs
@@ -287,12 +295,12 @@ if "dev" in ENVS and baseline:
         if ("dev", service) not in rendered:
             continue
         deployed = service != "genai-service"
-        want = expected_from_kustomize(baseline if deployed else genai_reference, service)
+        want = expected_from_kustomize(baseline if deployed else genai_reference, service, "1")
         want = ci_selected_image(want, service, registry)
         got, checksum_ok = strip_checksum(rendered[("dev", service)], service)
         diffs = diff_paths({str(k): v for k, v in want.items()}, {str(k): v for k, v in got.items()})
         ref = "preserved baseline" if deployed else "committed dev-genai source (NOT a deployed baseline)"
-        check(checksum_ok and not diffs, f"[dev] {service}: equals {ref} apart from D1-D6", "\n".join(diffs))
+        check(checksum_ok and not diffs, f"[dev] {service}: equals {ref} apart from D1-D7", "\n".join(diffs))
 
 # --- prod against the exception table and the Kustomize prod overlay --------------------------------
 if "prod" in ENVS:
@@ -315,11 +323,11 @@ if "prod" in ENVS:
     for service in SELECTED:
         if ("prod", service) not in rendered:
             continue
-        want = expected_from_kustomize(reference, service)
+        want = expected_from_kustomize(reference, service, "0.1")
         got, checksum_ok = strip_checksum(rendered[("prod", service)], service)
         diffs = diff_paths({str(k): v for k, v in want.items()}, {str(k): v for k, v in got.items()})
         check(checksum_ok and not diffs,
-              f"{label['prod']} {service}: equals Kustomize prod overlay apart from D1-D5", "\n".join(diffs))
+              f"{label['prod']} {service}: equals Kustomize prod overlay apart from D1-D5, D7", "\n".join(diffs))
 
 # --- cross-release and guard checks (full runs only) -------------------------------------------------
 if not a.service:
@@ -340,7 +348,7 @@ if not a.service:
                    if k in v] + [f"image.{k}" for k in ("registry", "digest", "tag") if k in image]
             bad += ["database.host"] if "host" in v.get("database", {}) else []
         else:
-            allowed = {"environment", "replicaCount", "autoscaling", "podDisruptionBudget", "strategy", "rdsCa", "perService"}
+            allowed = {"environment", "replicaCount", "autoscaling", "podDisruptionBudget", "strategy", "rdsCa", "perService", "tracing"}
             bad = sorted(set(v) - allowed)
         check(not bad, f"helm-values/{name}.yaml holds only the keys its layer may set", str(bad))
 
