@@ -13,3 +13,7 @@ config:
   CONFIG_SERVER_URL: http://config-server:8888
   # Overrides the config repository, which exposes every actuator endpoint.
   MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: health,info,metrics,prometheus
+
+# GitOps auto-sync test (temporary)
+podAnnotations:
+  petclinic.io/gitops-test: "1"
