@@ -273,12 +273,20 @@ set -euo pipefail    # subshell: a failure stops this block without closing your
 for r in config-server discovery-server api-gateway customers-service visits-service vets-service admin-server genai-service; do
   repo="petclinic-dev/$r"
   aws ecr describe-repositories --region "$REGION" --repository-names "$repo" >/dev/null     # must exist, else stop
+  prev=-1
   for pass in $(seq 1 50); do                                                               # bounded loop
     ids=$(aws ecr list-images --region "$REGION" --repository-name "$repo" --max-items 100 --query 'imageIds' --output json)
-    [ "$ids" = "[]" ] && break
+    n=$(printf '%s' "$ids" | python3 -I -c 'import json,sys;print(len(json.load(sys.stdin)))')
+    [ "$n" = 0 ] && break
+    [ "$n" = "$prev" ] && { echo "STOP: no progress in $repo ($n images)"; exit 1; }   # require progress each pass
+    prev=$n
     out=$(aws ecr batch-delete-image --region "$REGION" --repository-name "$repo" --image-ids "$ids" --output json)
-    fails=$(printf '%s' "$out" | python3 -I -c 'import json,sys;print(len(json.load(sys.stdin)["failures"]))')
-    [ "$fails" = "0" ] || { echo "batch-delete failures in $repo:"; echo "$out"; exit 1; }
+    # Images are manifest lists: children deleted in the same batch as their parent fail with
+    # ImageReferencedByManifestList and are removed on the next pass. Any other failure code stops the loop.
+    printf '%s' "$out" | python3 -I -c '
+import json,sys
+bad=[x for x in json.load(sys.stdin)["failures"] if x["failureCode"]!="ImageReferencedByManifestList"]
+if bad: print("UNEXPECTED failure:",bad); sys.exit(1)'
   done
   [ "$(aws ecr list-images --region "$REGION" --repository-name "$repo" --query 'length(imageIds)' --output text)" = "0" ] \
     || { echo "STOP: $repo is not empty after 50 passes"; exit 1; }
@@ -362,11 +370,11 @@ the recovery window (billing treatment there not verified). No cost totals are c
 
 | Decision | Choice | Confirmed by / date |
 |---|---|---|
-| D1 database | | |
-| D2 hosted zone | | |
-| D3 budget | | |
-| D4 log group | | |
-| P0 evidence pushed | | |
+| D1 database | **a)** no final snapshot; data deleted | Operator, 3 Dec 2026 |
+| D2 hosted zone | **b)** retained (`Z03432181S8PFM8SXH62Z`). Terraform ownership was **relinquished**: `terraform state rm 'module.dns.aws_route53_zone.this[0]'` after `terraform state pull` to a mode-600 backup. The zone remains in AWS unmanaged (its tags still say `ManagedBy=terraform`); re-adopt with `terraform import 'module.dns.aws_route53_zone.this[0]' Z03432181S8PFM8SXH62Z`. The ACM validation CNAME was still destroyed. Full destroy therefore planned 100 resources, not 101. Registrar untouched. | Operator, 3 Dec 2026 |
+| D3 budget | **a)** destroyed with the stack | Operator, 3 Dec 2026 |
+| D4 log group | **a)** deleted after destroy | Operator, 3 Dec 2026 |
+| P0 evidence pushed | Platform branch `epic-16-helm` pushed at `0b61d90`; submission `main` equal to `origin/main` | Verified 3 Dec 2026 |
 
 ## 13. After cleanup
 
